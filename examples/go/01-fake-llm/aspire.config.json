@@ -1,0 +1,23 @@
+{
+  "appHost": {
+    "path": "apphost.go",
+    "language": "go"
+  },
+  "sdk": {
+    "version": "17.0.1"
+  },
+  "profiles": {
+    "http": {
+      "applicationUrl": "http://localhost:17910",
+      "environmentVariables": {
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:17911",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:17912",
+        "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
+      }
+    }
+  },
+  "packages": {
+    "Aspire.Hosting.Go": "17.0.1",
+    "Agentics.Extensions.Aspire.AI": "0.4.0"
+  }
+}

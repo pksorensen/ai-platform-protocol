@@ -1,0 +1,23 @@
+{
+  "appHost": {
+    "path": "apphost.mts",
+    "language": "typescript/nodejs"
+  },
+  "sdk": {
+    "version": "17.0.1"
+  },
+  "profiles": {
+    "http": {
+      "applicationUrl": "http://localhost:17820",
+      "environmentVariables": {
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:17821",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:17822",
+        "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
+      }
+    }
+  },
+  "packages": {
+    "Aspire.Hosting.JavaScript": "17.0.1",
+    "Agentics.Extensions.Aspire.AI": "0.4.0"
+  }
+}
