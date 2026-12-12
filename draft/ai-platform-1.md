@@ -2,8 +2,8 @@
 
 ```
 Contract identifier:  ai-platform/1
-Document:             AI Platform Protocol 1.0, Draft 1
-Date:                 2026-12-07
+Document:             AI Platform Protocol 1.0, Draft 2
+Date:                 2026-12-12
 Status:               Draft. Not for implementation without review.
 ```
 
@@ -24,15 +24,26 @@ The protocol has four surfaces:
 - a **data plane** at fixed paths, compatible with the OpenAI API and the Anthropic Messages API, so
   unmodified SDKs and tools work against it.
 
+Optionally, a platform also governs **tools**: it publishes the tools of upstream tool servers in a
+catalog, grants them to groups of people and workloads, and serves them on one Model Context
+Protocol endpoint, so a coding agent or an application reaches every tool it may use through the
+same platform URL and under the same accountability as its models.
+
 Any client can implement it: a command-line tool, a CI script, an infrastructure-as-code provider,
 or an orchestration framework. Any platform can implement it: a purpose-built gateway, an API
 management product with a small control-plane service beside it, or a partner's hosted offering.
 
 ## Status of This Document
 
-This is Draft 1 of version 1.0 of the protocol, contract identifier `ai-platform/1`, dated
-2026-12-07. Open questions are listed in Appendix A. Comments on this draft are
+This is Draft 2 of version 1.0 of the protocol, contract identifier `ai-platform/1`, dated
+2026-12-12. Open questions are listed in Appendix A. Comments on this draft are
 welcome.
+
+Draft 2 adds governed tools: a tool catalog, groups and their membership, catalog grants, access
+requests, tool approvals, the MCP surface at `{platform}/mcp` and tool activity (§4.6, §8.14–§8.20,
+§9.9, §14.3). Every addition is an optional member or an optional path; no Draft 1 section number
+has changed and no Draft 1 member has changed meaning, so the contract identifier stays
+`ai-platform/1` and a Draft 1 platform remains conformant. `CHANGELOG.md` lists the changes.
 
 The registries in §19 are *proposed*. No identifier in this document has been registered with IANA,
 and the namespace URI `https://aip.example/ns/` is a placeholder.
@@ -53,23 +64,30 @@ All organisations, people, hosts and identifiers in the examples are fictional:
 | Model roles | `chat`, `chat-small`, `code`, `embed` |
 | Platform models | `chat-eu`, `chat-small-eu`, `code-eu`, `embed-eu`, `chat-global` |
 | CI subjects | `repo:tangkraft/kundeservice:ref:refs/heads/main`, `…:pull_request`, `…:environment:prod` |
+| Service coordinator (a person who uses tools) | Sara Holt, `sara.holt@tangkraft.test` |
+| Connectors (tool sources) | `field-service` at `https://tools.tangkraft.test/field-service/mcp`, `manuals` at `https://tools.tangkraft.test/manuals/mcp` |
+| Tools of `field-service` | `list_installed_base`, `get_machine`, `list_service_orders`, `create_service_order`, `list_spare_parts`, `delete_service_order` (never activated) |
+| Groups | `service-team`, `engineering`, `platform-admins` |
+| App role claim values | `Tangkraft.Service`, `Tangkraft.Engineering` |
+| Manager of declared entries | `code:tangkraft-platform` (the platform team's configuration repository) |
+| MCP server name | `platform` |
 
 ## Table of Contents
 
 1. Introduction
 2. Conventions and Terminology
 3. Actors
-4. Protocol Overview (with four flows)
+4. Protocol Overview (with five flows)
 5. Common Rules
 6. Discovery (L0)
 7. Sign-in for People and Pipelines (L1)
-8. Control Plane (L2)
-9. Data Plane (L3)
+8. Control Plane (L2), including governed tools (§8.14–§8.20)
+9. Data Plane (L3), including the MCP surface (§9.9)
 10. Model Roles and Platform Models
 11. Stages
 12. Data Boundary
 13. Recording and Replay
-14. Usage Attribution
+14. Usage Attribution, including tool activity (§14.3)
 15. Client Configuration Binding (RECOMMENDED)
 16. Conformance
 17. Security Considerations
@@ -105,7 +123,7 @@ The protocol separates four concerns, each on its own surface:
 | **L0 Discovery** | What this platform is, which surfaces it serves, where to sign in | everyone, anonymously |
 | **L1 Sign-in** | Prove who a person or a pipeline is | developer tools, deploying clients |
 | **L2 Control plane** | Register applications, receive grants, obtain credentials | developer tools, deploying clients, administrators |
-| **L3 Data plane** | Run inference | applications (workloads) |
+| **L3 Data plane** | Run inference; optionally call governed tools (§9.9) | applications (workloads); for tools also the agents people run |
 
 Five design principles constrain everything below:
 
@@ -128,7 +146,10 @@ The protocol does not define:
 - the platform's administrative user interface;
 - the format of recorded scenario files (§13);
 - how a client stores its tokens, beyond the requirements in §18;
-- billing. Usage is reported in tokens; cost is the platform's business.
+- billing. Usage is reported in tokens; cost is the platform's business;
+- how a connector reaches its upstream tool server: source definitions beyond their `type`, upstream
+  credentials, headers and secrets, and how often tools are re-read. A connector's `source` (§8.16)
+  is opaque to clients.
 
 ---
 
@@ -177,6 +198,18 @@ here.
 | **Attestation** | How the platform knows a source's geography: `declared`, `discovered`, `contractual` or `local`. |
 | **Twin** | A platform instance running somewhere other than production, typically on a developer machine. Protocol-wise it is just another platform URL. |
 | **Replay platform** | A platform that answers inference from recorded scenarios instead of real models (§13). |
+| **Tool catalog** | The governed list of catalog entries a platform offers to people and workloads (§8.15). Distinct from the *model catalogue* of §8.3. |
+| **Catalog entry** | One item of the tool catalog, identified by `(kind, id)`. This version defines one kind, `connector`; further kinds are reserved (§19.10). |
+| **Connector** | An upstream tool source (in this version an MCP server) together with the tools the platform publishes from it (§8.16). |
+| **Tool** | One upstream tool, published through the platform under its exposed tool name. |
+| **Exposed tool name** | The name under which the platform lists and calls a tool on `/mcp`: `{connectorId}_{upstreamToolName}` (§9.9.3). |
+| **Group** | The only thing tool access is granted to. Its members are people and workloads, named by membership rules (§8.14). |
+| **Membership rule** | A rule that makes a principal a member of a group: an explicit person, an identity-provider claim value, or a workload selector (§8.14.2). |
+| **Catalog grant** | A grant of tools of one catalog entry to one group (§8.17). Never to a person. Not to be confused with a *grant* (§8.7), which is the answer to a registration request. |
+| **Access request** | A person's request for a catalog grant to one of their groups, or to join a group, decided by an owner or an administrator (§8.18). |
+| **Tool approval** | A held call of a tool whose policy is `ask`; once approved, the identical call runs once (§8.20). |
+| **Manager** | The declarer that owns an entry, recorded as `managedBy` (§8.19). Entries without a manager are owned by whoever edits them through the control plane. |
+| **Principal** | Who is calling on `/mcp`: a person, a workload, or both (§9.9.2). |
 
 ---
 
@@ -186,9 +219,10 @@ here.
 | --- | --- | --- | --- |
 | **Platform** | The service implementing L0–L3. | Signing keys (when acting as token issuer), upstream provider secrets, the registration store. | — |
 | **Operator** | The platform team, including administrators such as Anders Berg. | Admin-scoped tokens, obtained interactively with step-up authentication. | L2 administrative endpoints (approve, suspend, deployers, projects). |
-| **Developer** | A person building an application, such as Mikkel Lund. | A refresh token with the develop scope; developer keys. | L1 device flow; L2 at stage `dev`. |
+| **Developer** | A person building an application, such as Mikkel Lund. | A refresh token with the develop scope; developer keys. | L1 device flow; L2 at stage `dev`; on a platform with governed tools, `/mcp` through their agent (§9.9). |
+| **Tool user** | A person whose agent uses governed tools, such as Sara Holt. Often also a developer. | A develop-scoped token, or a developer key. | L1 device flow; L2 catalog, groups and access requests (§8.14–§8.18); L3 `/mcp` only (§9.9). |
 | **Deployer** | A pipeline (a CI job) or, where bound, a person deploying an application to `test` or `prod`. | A short-lived deploy-scoped token, usually obtained by token exchange from the CI system's own OIDC token. | L1 token exchange; L2 registration, credential and binding endpoints. |
-| **Workload** | The running application. | One key, or a workload token. | L3 only. A workload never calls L2. |
+| **Workload** | The running application. | One key, or a workload token. | L3 only, including `/mcp` with its key where tools are governed. A workload never calls L2. |
 
 A client program may act as several actors. A developer tool that starts an application locally
 acts as the developer on L2 and hands the resulting key to the workload, which uses it on L3.
@@ -205,7 +239,7 @@ acts as the developer on L2 and hands the resulting key to the workload, which u
  people,  ────▶ │ L1  device authorization + token (RFC 8628)    at the identity provider, or brokered  │
  pipelines      │     /oauth/token  (RFC 8693 token exchange)    the platform as token issuer           │
           ────▶ │ L2  /api/v1/...                             projects, apps, registrations, creds   │
- workloads ───▶ │ L3  /openai/v1/...   /anthropic/v1/...         inference (+ optional /mcp)            │
+ workloads ───▶ │ L3  /openai/v1/...   /anthropic/v1/...   /mcp  inference; tools (OPTIONAL)            │
                 └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -378,6 +412,52 @@ rotated with a staged key and a commit, so that a running workload never loses a
 A platform that writes keys into a secret store on the workload's behalf (§8.13) rotates on its own
 schedule and needs no deployer.
 
+### 4.6 Flow 5: an agent using governed tools (informative)
+
+**Why this flow exists.** Agents are useful in proportion to the tools they can call, and every
+tool an agent can call is a way into a business system. Without a platform, each person wires each
+tool server into each agent with a credential of its own, and nobody can say who may call what, or
+who did. With governed tools the platform team publishes tools once, grants them to **groups**
+rather than to people, so that access follows roles, and the agent reaches all of them through one
+MCP endpoint at the platform URL with the credential the person already has. A tool whose effect
+matters is published with the policy `ask`: each call waits for a person who answers for it.
+
+Sara Holt is a service coordinator at Tangkraft. Her identity provider gives her the app role
+`Tangkraft.Service`, and the platform team has declared a group `service-team` whose members are
+everyone with that role. The group holds a catalog grant on four tools of the connector
+`field-service`; `create_service_order` has the policy `ask`. Anders Berg owns the connector.
+
+```
+ Sara's agent                     Platform                               Upstream tool server       Anders Berg
+ (MCP host)                       ai.tangkraft.test                      tools.tangkraft.test        (owner)
+      │ GET /.well-known/ai-platform  │                                          │                       │
+      │──────────────────────────────▶│ inference.mcp.url = …/mcp                │                       │
+      │ POST /mcp tools/list          │                                          │                       │
+      │   (developer key or token)    │ Sara → roles: Tangkraft.Service          │                       │
+      │──────────────────────────────▶│   → group service-team → catalog grant   │                       │
+      │◀── 4 tools, field-service_… ──│                                          │                       │
+      │ tools/call field-service_list_service_orders {serial}                    │                       │
+      │──────────────────────────────▶│ policy direct → forward ────────────────▶│                       │
+      │◀────────── result ────────────│◀─────────────────────────────────────────│ activity: ok          │
+      │ tools/call field-service_create_service_order {serial, summary, …}       │                       │
+      │──────────────────────────────▶│ policy ask → hold, approval ta_…         │                       │
+      │◀── isError, approval_required,│─────────────── approvalUrl ──────────────────────────────────────▶│
+      │    approvalUrl                │◀──────────── POST /api/v1/tool-approvals/ta_…/decide approve ─────│
+      │ same call, same arguments     │                                          │                       │
+      │──────────────────────────────▶│ approval matches digest → consumed ─────▶│                       │
+      │◀────────── result ────────────│◀─────────────────────────────────────────│ activity: held → ok   │
+```
+
+Later Sara needs `list_spare_parts`, which `service-team` does not hold. The catalog shows it to her
+as *requestable*. She requests it for `service-team` with a reason (§8.18); Anders, as owner of the
+connector, approves; on her agent's next `tools/list` the tool is there. Nobody granted anything to
+Sara herself: had she left the service role, the request would have stopped applying to her with
+it.
+
+The same group can contain workloads. The application `ticket-worker` in project `kundeservice`
+calls the same tools on `/mcp` with its own key, because `service-team` names its registration
+(§8.14.2). Tool calls are recorded as tool activity (§14.3), not as token usage.
+
 ---
 
 ## 5. Common Rules
@@ -404,6 +484,10 @@ or business unit is done **by credential, not by path**.
 - Requests to L2 MAY carry implementation-specific data in an `extensions` object whose member names
   are namespaced with a reverse-DNS or dotted prefix (`"tangkraft.costCentre"`). A platform MUST NOT
   require an extension member to grant a request that would otherwise be granted.
+- Additions within `ai-platform/1` are optional members and optional paths. Draft 2 adds the
+  discovery member `toolCatalog` and gives `inference.mcp`, reserved in Draft 1, an object value
+  (§6.3). A client written against Draft 1 ignores both under the rule above, and no existing member
+  changes meaning, so neither needs a new contract identifier.
 
 ### 5.4 Identifiers
 
@@ -440,6 +524,7 @@ OAuth errors that RFC 6749 §5.2, RFC 8628 §3.5 and RFC 8693 §2.2.2 define, MU
 | `reasons` | array of `{code, message}` | no | Further reasons, as in a grant |
 | `approvalUrl` | URI | no | Where an operator approves, when relevant |
 | `login` | string | no | A human hint for how to sign in (for example a CLI command) |
+| `managedBy` | string or null | no | With `managed_elsewhere` (§8.19): the manager that owns the entry |
 
 ### 5.6 Authentication on L2
 
@@ -523,7 +608,19 @@ followed by clients.
   "inference": {
     "openai":    { "baseUrl": "https://ai.tangkraft.test/openai/v1" },
     "anthropic": { "baseUrl": "https://ai.tangkraft.test/anthropic" },
-    "mcp": null
+    "mcp": {
+      "url": "https://ai.tangkraft.test/mcp",
+      "transport": "streamable-http",
+      "serverName": "platform",
+      "credentials": ["key", "bearer"]
+    }
+  },
+  "toolCatalog": {
+    "url": "https://ai.tangkraft.test/api/v1/catalog",
+    "kinds": ["connector"],
+    "features": ["claimMembers", "workloadMembers", "askPolicy", "accessRequests", "activity", "managedBy"],
+    "claims": ["roles"],
+    "sourceTypes": ["mcp"]
   },
   "credentials": {
     "keyPrefix": "aip_",
@@ -585,7 +682,18 @@ followed by clients.
 | `controlPlane.selfServiceProjects` | boolean | | Whether any signed-in member may create projects |
 | `controlPlane.stages.{s}` | object | | One entry per stage the platform serves (§11) |
 | `inference.openai.baseUrl`, `inference.anthropic.baseUrl` | URI | all | Echo of the fixed paths (§9.1). Clients MAY derive them without discovery |
-| `inference.mcp` | object or null | no | Reserved for an MCP surface; not specified here |
+| `inference.mcp` | object or null | no | The MCP surface (§9.9). `null` or absent when the platform governs no tools. Present together with `toolCatalog`: both or neither |
+| `inference.mcp.url` | URI | with `mcp` | MUST be `{platform}/mcp` |
+| `inference.mcp.transport` | string | with `mcp` | `streamable-http` |
+| `inference.mcp.serverName` | string | with `mcp` | The name an MCP host SHOULD give this server in its own configuration. It MUST differ from the name of any other MCP server the platform advertises, so a host can configure both side by side |
+| `inference.mcp.credentials` | array | with `mcp` | Credentials `/mcp` accepts: `key` (an L3 key, §9.2) and `bearer` (a person token, §9.9.1). The value `workload` is reserved (Appendix A, issue 25) |
+| `inference.mcp.resourceMetadata` | URI | no | Present only with the feature `mcpOAuth`: the OAuth protected-resource metadata of `/mcp` [RFC9728] (§9.9.1) |
+| `toolCatalog` | object | no | Present when the platform governs tools (§8.14–§8.20) |
+| `toolCatalog.url` | URI | with `toolCatalog` | MUST be `{cp}/catalog` |
+| `toolCatalog.kinds` | array | with `toolCatalog` | Catalog entry kinds served (§19.10) |
+| `toolCatalog.features` | array | with `toolCatalog` | Parts of governed tools the platform offers (§19.12). A client MUST NOT call or offer a part whose feature is absent |
+| `toolCatalog.claims` | array | with `toolCatalog` | Claim names that membership rules may use (§8.14.2). MUST list only claims the platform actually receives from its identity provider |
+| `toolCatalog.sourceTypes` | array | with `toolCatalog` | Values a connector's `source.type` may take (§19.13) |
 | `credentials.keyPrefix` | string or null | all | Prefix of platform keys; null when keys carry no prefix |
 | `credentials.keyHeaders` | array | all | Lower-case header names accepted on L3 (§9.2) |
 | `credentials.workload` | object or null | no | Audience and issuers for workload tokens on L3 |
@@ -599,6 +707,15 @@ followed by clients.
 | `dataBoundary.servedGeographyHeader` | string | all | Response header carrying served geography (§9.6) |
 | `callerContext.headerPrefix` | string | all | Prefix of caller-context headers (§9.5) |
 
+**Capabilities, not versions.** `toolCatalog.features`, `kinds`, `claims` and `sourceTypes` exist so
+that a client adapts to what this platform can do rather than to which draft it implements. A
+portal that finds no `workloadMembers` does not offer workload members; an agent that finds no
+`accessRequests` does not offer to request a tool. A platform that governs tools SHOULD make sure
+that `toolCatalog` and `inference.mcp` are present whenever it can serve them, for example by
+establishing its tool-catalog capabilities before it answers the first discovery request, so that
+a configured catalog is not silently absent. A client that relies on governed tools and finds them
+absent should treat that as an error rather than as a platform without tools.
+
 ### 6.4 Origin rules
 
 Discovery is fetched anonymously from a URL that configuration can change (a file in a cloned
@@ -607,8 +724,9 @@ repository, an environment variable, a typo). Nothing in it is trusted beyond it
 1. MUST refuse a document whose `platform.id` is not the canonical form of the origin it fetched.
 2. MUST key every cache of tokens and keys on that fetched origin, never on a value the document
    states. A spoofed document therefore cannot pick up a cached login for another platform.
-3. MUST refuse a document in which `controlPlane.url`, an inference base, a brokered endpoint or
-   `auth.tokenExchange.endpoint` is not same-origin with the platform URL.
+3. MUST refuse a document in which `controlPlane.url`, an inference base, `inference.mcp.url`,
+   `toolCatalog.url`, a brokered endpoint or `auth.tokenExchange.endpoint` is not same-origin with
+   the platform URL.
 4. When `auth.brokered` is false or absent, MUST obtain the device-authorization and token
    endpoints from the issuer's own metadata, `{auth.issuer}/.well-known/openid-configuration`
    [OIDC.Discovery] or the RFC 8414 equivalent [RFC8414], and MUST ignore any such endpoints in the
@@ -774,6 +892,16 @@ and is subject to the kill switch.
 A tool that starts applications for a developer MUST request only `develop`. No credential held on
 a developer's machine for day-to-day work can approve, suspend or rebind deployers.
 
+**Governed tools.** Writing catalog entries, groups and catalog grants (§8.14–§8.17) requires
+`admin`. Deciding an access request (§8.18) or a tool approval (§8.20) is allowed at `develop`
+scope for a person who is an **owner** of the entry or group concerned, and for an administrator.
+This is not approval in the sense of the table above: an owner decision only widens access to
+something that owner already answers for, it never touches a registration, a key or a deployer
+binding, it is recorded in tool activity (§14.3), and an administrator can remove the owner. An
+owner never decides their own access request, and nobody, administrators included, approves their
+own held call. The reasoning is
+in §17 (*Owners decide at develop scope*).
+
 ### 7.6 Caller precedence (informative)
 
 A client that may run in several contexts SHOULD look for a caller token in this order and use the
@@ -814,12 +942,41 @@ Base: `{cp}` = `controlPlane.url` = `{platform}/api/v1`. Request and response bo
 | 8.13 | PUT | `/projects/{p}/apps/{a}/stages/{s}/vault-target` | deploy | Ask the platform to write and rotate the key into a secret store (OPTIONAL) |
 | 14.2 | GET | `/usage` | develop (own), admin | Token usage |
 
-"Owner" means the person or deployer binding that owns the app record (§8.6), or a project owner.
+Governed tools (OPTIONAL, advertised by `toolCatalog`, §6.3). "Owner" in these rows means an owner
+of the entry or group concerned (§8.14.1):
+
+| # | Method | Path | Scope | Purpose |
+| --- | --- | --- | --- | --- |
+| 8.14 | GET | `/groups` | develop | All groups; `?member=me` for the caller's own, with how they matched |
+| 8.14 | GET | `/groups/{g}` | develop | One group |
+| 8.14 | PUT | `/groups/{g}` | admin | Create or replace a group (declarative) |
+| 8.14 | DELETE | `/groups/{g}` | admin | Delete a group and its catalog grants |
+| 8.17 | GET | `/groups/{g}/grants` | develop | The group's catalog grants, declared and requested |
+| 8.17 | GET | `/groups/{g}/grants/connectors/{c}` | develop | One catalog grant |
+| 8.17 | PUT | `/groups/{g}/grants/connectors/{c}` | admin | Create or replace a catalog grant |
+| 8.17 | DELETE | `/groups/{g}/grants/connectors/{c}` | admin | Remove a catalog grant |
+| 8.15 | GET | `/catalog` | develop | Every catalog entry, with the caller's access |
+| 8.15 | GET | `/catalog/connectors/{c}` | develop | One connector |
+| 8.16 | PUT | `/catalog/connectors/{c}` | admin | Create or replace a connector (declarative) |
+| 8.16 | DELETE | `/catalog/connectors/{c}` | admin | Delete a connector and every grant on it |
+| 8.16 | POST | `/catalog/connectors/{c}/refresh` | admin | Re-read the upstream's tools now |
+| 8.18 | POST | `/access-requests` | develop | Request a catalog grant or a membership |
+| 8.18 | GET | `/access-requests` | develop | Own requests and those the caller may decide |
+| 8.18 | GET | `/access-requests/{id}` | develop (requester or decider) | One request |
+| 8.18 | POST | `/access-requests/{id}/decide` | admin, or develop for an owner; `withdraw` only by the requester | Approve, deny or withdraw |
+| 8.18 | POST | `/access-requests/{id}/revoke` | admin, or develop for a decider | Withdraw approved access |
+| 8.20 | GET | `/tool-approvals` | develop | Own held calls and those the caller may decide |
+| 8.20 | GET | `/tool-approvals/{id}` | develop (caller or decider) | One held call |
+| 8.20 | POST | `/tool-approvals/{id}/decide` | admin, or develop for a connector owner; never the held caller | Approve or deny |
+| 14.3 | GET | `/tool-activity` | develop (own; owners: their entries and groups), admin (all) | Recorded tool calls and catalog changes |
+
+"Owner" in the first table means the person or deployer binding that owns the app record (§8.6),
+or a project owner.
 
 Response bodies are kept to the smallest shape that serves the flows in §4.
 
 List endpoints in this version return complete lists; there is no pagination except on `/usage`
-(§14.2).
+(§14.2) and `/tool-activity` (§14.3).
 
 ### 8.2 GET /me
 
@@ -1250,6 +1407,502 @@ tokens, the deployer asks the platform to write the key into the store and rotat
 - Response `200`: `{"state": "writing|written|pending|failed", "writer": {…}, "lastWrittenAt": …}`.
 - `kind` values are listed in §19.8.
 
+### 8.14 Groups and membership (OPTIONAL)
+
+**Why groups, and only groups.** Every grant of a tool to an individual is a decision that outlives
+its reason: people change jobs, and the grants stay. The protocol therefore grants tools to
+**groups only**, never to a person, so that a platform team has to say *which role* needs a tool,
+and access follows the role when people move. A group can name people explicitly, but it does so
+visibly, as a group with people in it. The same groups hold workloads, so an application and the
+people who work beside it can be given the same tools by one decision.
+
+Groups, catalog entries and catalog grants are managed through the control plane like everything
+else. The platform team's own configuration, a portal, a command-line tool and an agent are all
+clients of the same paths; entries written from configuration carry a manager (§8.19) so that
+other clients show them read-only. The rules every governed-tool resource shares (identifiers,
+declarative writes, entity tags and managers) are in §8.19.
+
+These paths exist only when discovery has `toolCatalog` (§6.3). A platform without it answers them
+with `404`.
+
+#### 8.14.1 The group resource
+
+```
+PUT /api/v1/groups/service-team
+```
+
+```json
+{
+  "displayName": "Service team",
+  "description": "Field and after-sales service.",
+  "owners": ["anders.berg@tangkraft.test"],
+  "ownerGroups": ["platform-admins"],
+  "members": {
+    "people":    ["sara.holt@tangkraft.test"],
+    "claims":    [ { "claim": "roles", "value": "Tangkraft.Service" } ],
+    "workloads": [ { "project": "kundeservice", "app": "ticket-worker", "stage": "prod" },
+                   { "project": "udvikling", "app": "coding-agent", "stage": "dev", "holder": "developer" } ]
+  },
+  "managedBy": "code:tangkraft-platform",
+  "extensions": {}
+}
+```
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `description` | string | Display |
+| `owners` | array of usernames | People who may decide membership requests for this group (§8.18) and see its activity (§14.3) |
+| `ownerGroups` | array of group ids | Groups whose effective members are owners too. RECOMMENDED over `owners`, so that the right to decide follows roles just as access does. Evaluated one level deep: an owner group's own `ownerGroups` are not followed. An unknown group id is `422 invalid_request` |
+| `members.people` | array of usernames | Explicit people, compared case-insensitively |
+| `members.claims` | array of `{claim, value}` | Identity-provider claim values (§8.14.2) |
+| `members.workloads` | array of selectors | Registrations whose credentials are members (§8.14.2) |
+| `managedBy` | string or null | §8.19 |
+| `extensions` | object | §5.3 |
+
+Owning a group gives no access by itself. Every array is optional and defaults to empty; a group
+with no members is valid.
+
+The response (`201 Created` with `Location`, or `200 OK`) is the group in normal form (§8.19) with
+the common read members and, when access requests have added members, `approvedMembers`:
+`[{"request": "tar_…", "username": "…"}]` (§8.18). `DELETE` removes the group and every catalog
+grant it holds; pending access requests naming it become `withdrawn`, approved ones are revoked.
+
+#### 8.14.2 Membership evaluation
+
+A principal (§9.9.2) is a member of a group when any of these matches:
+
+1. **Person.** The person's username equals an entry of `members.people`, compared
+   case-insensitively.
+2. **Claim.** The person's claim named `claim` equals `value` (a string claim) or contains `value`
+   (an array claim). The comparison is exact and case-sensitive. This is how a platform maps the
+   roles and groups an organisation already maintains in its identity provider, for example app role
+   assignments or group ids.
+3. **Workload.** The caller's credential belongs to a registration `(project, app, stage)` that the
+   selector matches, held by a matching holder. `project` is required; `app` and `stage` are
+   optional, and absent or `"*"` matches any. `holder` is `deployment` (the default), `developer`
+   or `*`: a deployment key (credential `holder` `workload`, §8.8.1) or an exchanged key matches
+   `deployment`; a developer key matches only a selector whose `holder` is `developer` or `*`.
+   (Workload tokens are not accepted on `/mcp` in this version, §9.2.)
+4. **Request.** An approved, unrevoked `membership` access request for this person and this group
+   (§8.18).
+
+Rules:
+
+- A claim rule's `claim` MUST be one of `toolCatalog.claims`; otherwise the platform refuses the
+  write with `422 claim_not_allowed`. The platform MUST also refuse, with the same code, a claim
+  that identifies one individual, whatever its configuration says: at least `sub`, `oid`,
+  `preferred_username`, `upn`, `email`, `name`, `unique_name`, `appid`, `azp`, `client_id`, `iss`
+  and `aud`. Individuals are named through `members.people`, where they are visible as such; a
+  claim rule on an identity claim would be a grant to a person in disguise.
+- A rule of a kind whose feature is absent from `toolCatalog.features` (`claimMembers`,
+  `workloadMembers`, §19.12) is refused with `422 member_kind_unsupported`.
+- A workload selector whose `holder` is `developer` or `*` SHOULD name both `app` and `stage`.
+  Otherwise every member of the project who registers an app at a stage with developer keys gets
+  the group's tools through their own developer key.
+- A selector MAY name a project that does not exist yet, so that declarations can precede the
+  projects they describe (Appendix A, issue 27).
+- A person's effective groups and a workload's effective groups are combined as described in
+  §9.9.2.
+- **Group overage.** Some identity providers leave a group claim out of a token when the person
+  has too many groups, and signal that instead (for example `_claim_names` naming `groups`, or
+  `hasgroups: true`). The platform then records no value for that claim for that person, so rules
+  on it do not match, and records a `claims.overage` activity item (§14.3) so that an administrator
+  can see why. A platform MAY resolve the groups itself before evaluating rules.
+- Removing a person at the identity provider is not revocation (as in §8.10). A developer key keeps
+  the claims last observed for its person (§9.9.2) until it expires.
+- Rules on `members.people` match the username, which an identity provider may reassign.
+  Platforms SHOULD record the subject (`sub` and issuer) matched for each listed username and show
+  it to administrators, so a reused username can be noticed.
+
+#### 8.14.3 GET /groups?member=me
+
+`GET /groups` returns `{"groups": [ … ]}`, every group, sorted by id. With `?member=me` it returns
+only the caller's effective groups, each with `matchedBy`, so that every path by which a person
+reaches tools is visible to that person:
+
+```json
+{ "groups": [
+  { "id": "service-team", "displayName": "Service team", "…": "…",
+    "matchedBy": [
+      { "kind": "claim", "claim": "roles", "value": "Tangkraft.Service" },
+      { "kind": "workload", "project": "udvikling", "app": "coding-agent", "stage": "dev", "holder": "developer" }
+    ] }
+] }
+```
+
+`kind` is `person`, `claim`, `request` (an approved membership request) or `workload`. A
+`workload` item appears when a selector with `holder` `developer` or `*` matches one of the
+caller's own live developer keys.
+
+### 8.15 The tool catalog: list and get (OPTIONAL)
+
+The catalog is the discovery surface for tools: it is where a person sees what exists, what they
+already have, and what they could ask for. Every develop caller therefore sees every entry; access
+is decided by grants, not by hiding entries.
+
+```
+GET /api/v1/catalog
+```
+
+```json
+{ "entries": [
+  { "kind": "connector", "id": "field-service", "displayName": "Field service",
+    "description": "Installed base and service orders.", "status": "ready",
+    "owners": ["anders.berg@tangkraft.test"], "ownerGroups": [], "managedBy": "code:tangkraft-platform",
+    "toolStates": [
+      { "name": "list_service_orders", "exposedName": "field-service_list_service_orders",
+        "title": "List service orders", "description": "…", "state": "active", "policy": "direct",
+        "access": "granted", "readOnly": true },
+      { "name": "create_service_order", "exposedName": "field-service_create_service_order",
+        "description": "…", "state": "active", "policy": "ask", "access": "granted", "readOnly": false },
+      { "name": "list_spare_parts", "exposedName": "field-service_list_spare_parts",
+        "description": "…", "state": "active", "policy": "direct", "access": "requestable", "readOnly": true }
+    ],
+    "access": "partial", "grantedTo": ["service-team"], "etag": "\"r-4\"", "revision": 4, "…": "…" }
+] }
+```
+
+| Member | Meaning |
+| --- | --- |
+| `kind`, `id` | The entry's identity. This version defines the kind `connector` (§19.10) |
+| `status` | For a connector: `ready`, `unreachable` or `disabled` (§8.16.2) |
+| `toolStates[]` | The derived per-tool view. Non-owners see `active` tools only; administrators and owners also see `discovered` and `missing` ones (§8.16.1) |
+| `toolStates[].name`, `.exposedName` | The upstream tool name and the exposed tool name (§9.9.3) |
+| `toolStates[].policy` | `direct` or `ask` (§19.15) |
+| `toolStates[].access` | For the caller: `granted` (one of their effective groups holds it), `requestable` (not granted, and access requests are offered), `none` |
+| `toolStates[].readOnly` | The upstream's read-only hint; `false` when absent |
+| `access` | For the caller: `granted` (every active tool), `partial`, `requestable` or `none` |
+| `grantedTo` | Group ids holding a catalog grant on the entry. Shown to administrators and owners only |
+
+`?kind=connector` filters by kind. `?granted=true` keeps only entries the caller has access to,
+with only their granted tools.
+
+`GET /catalog/connectors/{c}` returns one entry in the same shape and, for administrators and
+owners, the declared members exactly as `PUT` takes them (§8.16), so that a client can read,
+edit and write back a connector without translating it (§8.19). Secrets are never echoed. For
+administrators each `toolStates[]` item also carries the upstream's `inputSchema`.
+
+### 8.16 Connectors (OPTIONAL)
+
+A connector is how a tool server becomes part of the platform. Publishing is deliberately a
+sequence of separate decisions: **add** the connector, **activate** the tools that may be
+published, choose each tool's **policy**, and only then **grant** tools to groups (§8.17). A tool
+the upstream offers is never published merely because the upstream offers it.
+
+```
+PUT /api/v1/catalog/connectors/field-service
+```
+
+```json
+{
+  "displayName": "Field service",
+  "description": "Installed base and service orders.",
+  "owners": ["anders.berg@tangkraft.test"],
+  "ownerGroups": [],
+  "source": { "type": "mcp", "url": "https://tools.tangkraft.test/field-service/mcp" },
+  "tools": {
+    "*":                    { "active": true,  "policy": "direct" },
+    "create_service_order": { "active": true,  "policy": "ask" },
+    "delete_service_order": { "active": false }
+  },
+  "newTools": "discovered",
+  "enabled": true,
+  "managedBy": "code:tangkraft-platform"
+}
+```
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `displayName`, `description` | string | Display |
+| `owners`, `ownerGroups` | arrays | As for groups (§8.14.1). Owners decide access requests for this entry (§8.18) and approve its held calls (§8.20) |
+| `source` | object | Where the tools come from. `source.type` MUST be one of `toolCatalog.sourceTypes` (§19.13), else `422 source_type_unsupported`. Every other member is implementation-defined (§1.3); a platform MUST NOT echo secret values from it |
+| `tools` | object | Map from **upstream** tool name to `{active, policy}`: the declared activation. `active` defaults to `false`, `policy` to `direct` |
+| `newTools` | string | What happens to tools the upstream adds later: `discovered` (default) or `active` (§8.16.1) |
+| `enabled` | boolean | `false` takes every tool of the connector off `/mcp` without deleting anything. Default `true` |
+| `managedBy`, `extensions` | | §8.19, §5.3 |
+
+Naming a tool the upstream does not have (yet) is allowed; it is `missing` until it appears. On
+`PUT` the platform reads the upstream's tool list before it answers, with a bounded timeout; an
+unreachable upstream does not fail the `PUT`, it is stored with `status: "unreachable"`. `DELETE`
+removes the connector and every catalog grant on it, and revokes approved access requests that
+named it.
+
+#### 8.16.1 Activation and the snapshot
+
+The key `"*"` applies to the tools that the declaration does not name, but **only to the tools the
+upstream listed when the declared state was created or last changed** (the snapshot). This is what
+keeps an upstream from publishing through the platform: a tool the upstream adds later is handled by
+`newTools`:
+
+- `discovered` (default): the new tool stays `discovered` until a `PUT` names it, or changes the
+  declared state and so takes a new snapshot. Nothing is published without an administrator's step.
+- `active`: the new tool becomes `active` on the next refresh, with policy `ask`, or with the `"*"`
+  policy when the upstream marks it read-only.
+
+The snapshot is taken at the first successful read of the upstream after the declared state was
+created or changed; while the upstream is unreachable it stays pending. A `PUT` that changes nothing
+(§8.19) takes no new snapshot, so a declarer that re-applies the same configuration activates
+nothing new.
+
+A tool is in exactly one state:
+
+| State | Meaning |
+| --- | --- |
+| `active` | Published. Listed on `/mcp` to callers it is granted to, when the connector is `ready` and enabled |
+| `discovered` | The upstream has it; it is not active |
+| `missing` | It is named or active, but the upstream no longer lists it |
+
+A tool whose exposed name (§9.9.3) would not be a valid MCP tool name cannot be activated: naming
+it active is refused with `422 tool_name_invalid`, and activation through `"*"` skips it and says so
+in `reasons`.
+
+#### 8.16.2 Status and refresh
+
+A connector's `status` is `ready` when the platform's last read of the upstream's tool list
+succeeded recently, `unreachable` when it did not, and `disabled` when `enabled` is `false`. The
+platform re-reads every connector periodically; how often is implementation-defined.
+`POST /catalog/connectors/{c}/refresh` re-reads now and answers `200` with the connector, or
+`502 upstream_unavailable` (and the connector becomes `unreachable`).
+
+### 8.17 Catalog grants (OPTIONAL)
+
+A catalog grant gives one group tools of one catalog entry. There is one resource per
+`(group, entry)`, so a configuration repository can declare each grant on its own, and an
+administrator can remove one without touching the others.
+
+```
+PUT /api/v1/groups/service-team/grants/connectors/field-service
+```
+
+```json
+{ "tools": ["list_installed_base", "get_machine", "list_service_orders", "create_service_order"],
+  "managedBy": "code:tangkraft-platform" }
+```
+
+```json
+{ "group": "service-team", "kind": "connector", "id": "field-service", "declared": true,
+  "tools": ["create_service_order", "get_machine", "list_installed_base", "list_service_orders"],
+  "effective": ["create_service_order", "get_machine", "list_installed_base", "list_service_orders"],
+  "waiting": [], "requested": [],
+  "managedBy": "code:tangkraft-platform", "etag": "\"r-1\"", "revision": 1, "…": "…" }
+```
+
+- `tools` names upstream tool names, or is `["*"]`: every **active** tool of the entry, now and
+  later. Activation is where the administrator's step happens (§8.16.1), so `["*"]` never grants an
+  unreviewed new tool unless the connector says `newTools: "active"`. An empty array is
+  `422 invalid_request`.
+- `effective` lists the granted tools that are active now; `waiting` lists granted names that are
+  not (yet) active; `requested` lists tools added by approved access requests (§8.18).
+- An unknown group is `404 not_found`; an unknown entry is `422 grant_target_unknown`.
+- A grant takes effect, for **any** group whatever its kinds of members, on `/mcp` within
+  5 seconds; removing it takes effect within the same bound.
+
+`GET /groups/{g}/grants` returns `{"grants": [ … ]}` with one item for every entry the group has
+any access to. An entry reached only through approved access requests has an item with
+`"declared": false`, `"tools": null` and no `etag` or `revision`; it is a view, not a resource.
+`GET …/grants/connectors/{c}` answers such a view with `200`, and a `PUT` creates the declared grant
+beside the requests.
+
+### 8.18 Access requests (OPTIONAL)
+
+Groups-only access works only if asking is easy: a person who sees a tool they need should be able
+to ask for it in the place they found it, and the people who answer for that tool should decide.
+An access request is that question. It never asks for access *for a person*: it asks for a catalog
+grant to a group the person is in, or for the person to join a group, so even a one-off need is
+recorded against a role. Requests follow the pattern of the registration request (§8.7): the
+answer carries an `approvalUrl` where a person decides, and a decision names the `revision` it was
+made on (§8.10).
+
+This section applies only when `toolCatalog.features` contains `accessRequests`; otherwise the paths
+answer `404`.
+
+```
+POST /api/v1/access-requests
+```
+
+```json
+{ "kind": "grant", "group": "service-team",
+  "target": { "kind": "connector", "id": "field-service", "tools": ["list_spare_parts"] },
+  "reason": "Service needs to check spare parts before a visit." }
+```
+
+or
+
+```json
+{ "kind": "membership", "group": "engineering", "reason": "I join the redesign of the TK-2 drive." }
+```
+
+Response `202 Accepted` with `Location`:
+
+```json
+{ "id": "tar_01JF…", "kind": "grant", "status": "pending", "group": "service-team",
+  "target": { "kind": "connector", "id": "field-service", "tools": ["list_spare_parts"] },
+  "requester": "sara.holt@tangkraft.test", "reason": "…", "createdAt": "2026-12-12T09:14:00Z",
+  "approvalUrl": "https://home.tangkraft.test/tools/requests/tar_01JF…", "revision": 1,
+  "decidedBy": null, "decidedAt": null, "note": null }
+```
+
+Rules:
+
+- **`grant`.** The requester MUST currently be a member of `group` (`403 not_a_member`). The
+  target MUST exist (`422 grant_target_unknown`) and MUST name its tools explicitly; `"*"` is
+  refused with `422 invalid_request`, so a decider always sees what is being asked for. Deciders:
+  administrators and owners of the target entry.
+- **`membership`.** The requester MUST NOT already be a member (`409 already_member`). Deciders:
+  administrators and owners of the group.
+- There is at most one pending request per requester, kind, group and target; repeating it returns
+  the existing request with `200`.
+- Request ids are opaque strings chosen by the platform.
+- **Deciding.** `POST /access-requests/{id}/decide` with
+  `{"decision": "approve" | "deny", "note": "…", "revision": 1}`. `revision` is REQUIRED and MUST
+  equal the request's current revision (`409 revision_changed`), so nobody approves a request that
+  changed after they read it. A request that is not pending is `409 request_not_pending`. An owner
+  cannot decide their own request (`403 scope_required`); an administrator can.
+- **Withdrawing.** Only the requester MAY withdraw a pending request, with `"decision": "withdraw"`;
+  a decider who sends it gets `403 scope_required`.
+- **Approval is additive.** An approved request never edits a group or a grant. An approved `grant`
+  request adds its tools to the group's access on that entry; an approved `membership` request
+  makes the requester an effective member. Effective tools of a group on an entry are therefore the
+  declared grant's tools together with those of its approved, unrevoked grant requests; effective
+  members are the rule matches together with approved, unrevoked membership requests. Read views
+  show the two apart (`requested` on grants, §8.17; `approvedMembers` on groups, §8.14.1). This is
+  what lets a request widen a managed entry (§8.19) without taking it over, and why a declarer that
+  re-applies its configuration never removes approved access.
+- **Revoking.** `POST /access-requests/{id}/revoke` by an administrator or a decider of the request
+  sets `revoked`; the access is gone on `/mcp` within 5 seconds. Deleting the group or the entry
+  revokes the requests that named it.
+- Status values: `pending`, `approved`, `denied`, `withdrawn`, `revoked`.
+
+`approvalUrl` points to where a person decides, typically the platform's portal; its form is
+implementation-defined. A platform without such a page MAY point it at the request's own URL.
+
+### 8.19 Common rules: declarative writes, conditional writes and managed entries (OPTIONAL)
+
+**Why this section exists.** A platform's tools are configured from several places at once: the
+platform team keeps groups and connectors in a configuration repository and applies them on every
+change ("the platform as code"), administrators adjust things in a portal, and agents and scripts
+call the same paths. The protocol gives all of them **one** control plane rather than a back door
+for configuration, and adds two things that make sharing it safe: writes are declarative and
+idempotent, so re-applying a configuration is harmless, and an entry written from configuration
+names its **manager**, so a portal shows it read-only instead of letting a person edit something
+the next apply would overwrite.
+
+These rules apply to groups (§8.14), connectors (§8.16) and catalog grants (§8.17).
+
+**Identifiers.** Group ids and connector ids MUST match the identifier pattern of §5.4
+(`422 invalid_request` otherwise). Because that pattern has no `_`, an exposed tool name splits
+unambiguously (§9.9.3).
+
+**Declarative `PUT`.** The body is the complete desired state. `201 Created` with `Location` on
+create, `200 OK` on update; the response body is the resource as `GET` returns it. Every member
+that `PUT` accepts is returned under the same name and in the same shape, and derived state is
+returned under other names (`toolStates`, `effective`, `waiting`, `requested`, `approvedMembers`,
+`status`, `access`, `grantedTo`), so `GET`, edit, `PUT` round-trips. Server-owned and derived
+members sent in a body (`revision`, `etag`, `createdAt`, `updatedAt`, `createdBy` and the derived
+members above) are ignored.
+
+**Normal form.** The platform stores and returns the declared state in a normal form, and two bodies
+are *the same* when their normal forms are equal as JSON values:
+
+- usernames in `owners` and `members.people` lower-cased, de-duplicated and sorted;
+- `ownerGroups` de-duplicated and sorted; `members.claims` de-duplicated and sorted by
+  `(claim, value)`;
+- `members.workloads` with absent `app` and `stage` written as `"*"`, absent `holder` as
+  `"deployment"`, de-duplicated, sorted by `(project, app, stage, holder)`;
+- connector `tools` keys kept exactly as sent (they are case-sensitive, and `"*"` is not
+  expanded), each value with its defaults filled in; `newTools` and `enabled` with their defaults;
+- grant `tools` de-duplicated and sorted, `["*"]` kept as is;
+- absent optional strings as `null`, absent arrays as `[]`, absent `extensions` as `{}`.
+
+A `PUT` whose body is the same as the stored state answers `200` and changes neither `revision`,
+`etag` nor `updatedAt`.
+
+**Conditional writes.** Every resource carries `etag`, `"r-<revision>"` (a strong, quoted entity
+tag), in its body and in the `ETag` header of `GET` and `PUT` responses. `If-Match` on `PUT` or
+`DELETE` makes the write conditional (`412 precondition_failed` on mismatch); `If-None-Match: *` on
+`PUT` makes it create-only (`412` when the resource exists). Without either header the last writer
+wins. List responses carry an `ETag` and honour `If-None-Match` with `304 Not Modified`.
+
+**Managed entries.** A `PUT` body MAY carry `managedBy`, a string of at most 128 characters of the
+form `<kind>:<name>` naming the declarer, such as `code:tangkraft-platform`; absent or `null` means
+the entry is owned by whoever edits it through the control plane.
+
+- On create, the stored manager is the body's.
+- On a write to an existing entry, the body's `managedBy` MUST equal the stored one; otherwise the
+  platform answers `409 managed_elsewhere` with the problem member `managedBy` set to the stored
+  value (§5.5). A portal that never sends `managedBy` therefore cannot edit a managed entry, and a
+  declarer cannot capture an entry someone created by hand.
+- `DELETE` of a managed entry requires `?managedBy=<manager>` equal to the stored value, else
+  `409 managed_elsewhere`.
+- An administrator MAY take an entry over with `?takeOver=true` on `PUT`: the body's `managedBy`,
+  possibly `null`, then replaces the stored one, and the take-over is recorded (§14.3).
+- Deleting a group or a connector removes its grants whatever their managers.
+- Every response echoes `managedBy`. Clients SHOULD show managed entries read-only and name the
+  manager.
+
+`managedBy` is a guard against accidental edits, not an authorization mechanism: any administrator
+can send any manager string (§17).
+
+**A declarer's pass (informative).** A declarer holding an administrator token applies its
+configuration in one pass: it reads discovery and stops with an error if `toolCatalog` is absent;
+it `PUT`s each connector, then each group, then each grant, all with its `managedBy`; then it lists
+groups, catalog and grants and deletes, with `?managedBy=`, every entry that carries its manager
+and that its configuration no longer declares, grants first, then groups, then connectors. It
+reports a `409 managed_elsewhere` and moves on instead of forcing it, retries the whole pass only on
+network errors, `5xx` and `429`, and stops on any other `4xx`, because a bad declaration does not
+fix itself. Seeding a demonstration or a test platform uses the same pass, not a side channel.
+
+**Common read members.** `revision` (integer), `etag`, `createdAt`, `updatedAt`, `createdBy` (a
+username or a manager) and `managedBy`.
+
+**Lists** are wrapped objects (`{"groups": […]}`, `{"entries": […]}`, `{"grants": […]}`,
+`{"accessRequests": […]}`, `{"toolApprovals": […]}`), sorted by id, never bare arrays.
+
+### 8.20 Tool approvals (OPTIONAL)
+
+**Why per call.** Grants already express standing access: a group either has a tool or it does
+not. The policy `ask` is for tools whose individual calls matter, such as one that creates a service
+order or sends something to a customer. An approval therefore covers **one call**: one caller, one
+tool, one set of arguments, used once. A person who approves sees exactly what will run.
+
+Tool approvals are created only by `/mcp` (§9.9.5), and only when `toolCatalog.features` contains
+`askPolicy`.
+
+```
+GET /api/v1/tool-approvals?status=pending
+```
+
+```json
+{ "toolApprovals": [ {
+  "id": "ta_01JF…", "status": "pending",
+  "connector": "field-service", "tool": "create_service_order",
+  "exposedName": "field-service_create_service_order",
+  "caller": { "person": "sara.holt@tangkraft.test",
+              "workload": { "project": "udvikling", "app": "coding-agent", "stage": "dev" } },
+  "argumentsDigest": "sha256:9f2c…",
+  "arguments": { "serial": "TK-2231", "priority": "high", "summary": "Bearing noise on drive end" },
+  "createdAt": "2026-12-12T10:01:02Z", "expiresAt": "2026-12-12T10:16:02Z",
+  "approvalUrl": "https://home.tangkraft.test/tools/approvals/ta_01JF…",
+  "decidedBy": null, "decidedAt": null, "note": null, "revision": 1 } ] }
+```
+
+- `argumentsDigest` binds the approval to the arguments: `sha256:` followed by the lower-case
+  hexadecimal SHA-256 of the UTF-8 bytes of the JSON Canonicalization Scheme form [RFC8785] of the
+  call's `arguments`; absent or `null` arguments count as `{}`.
+- `arguments` holds the **full** arguments the digest binds, because a person can only approve what
+  they can read. It is shown only to the caller and the deciders, and is deleted (becomes `null`)
+  when the approval is consumed, denied or expires. A platform bounds its size; a call whose
+  canonical arguments exceed the bound is not held but answered with `arguments_too_large`
+  (§9.9.6). 16 KiB is a reasonable bound.
+- **Deciding.** `POST /tool-approvals/{id}/decide` with
+  `{"decision": "approve" | "deny", "note": "…", "revision": 1}`, as for access requests (§8.18).
+  Deciders are administrators and owners of the connector, but **never** the caller who is held,
+  even an administrator (`403 scope_required`).
+- **States.** `pending`, then `approved`, then `consumed` once the identical call has run; or
+  `denied`; or `expired`. An approval expires a platform-defined time after it was created (fifteen
+  minutes is typical); an approved approval that has not been used expires at the same instant.
+- Approval ids are opaque strings chosen by the platform.
+
 ---
 ## 9. Data Plane (L3)
 
@@ -1263,7 +1916,7 @@ offline.
 | --- | --- | --- |
 | OpenAI-compatible | `{platform}/openai/v1` | `GET /models`; for each protocol it lists in `models.protocols`: `POST /chat/completions` (`openai.chat`), `POST /responses` (`openai.responses`), `POST /embeddings` (`openai.embeddings`) |
 | Anthropic Messages | `{platform}/anthropic` | `POST /v1/messages`, `POST /v1/messages/count_tokens`, `GET /v1/models` (when `anthropic.messages` is listed) |
-| MCP | `{platform}/mcp` | OPTIONAL; not specified in this version |
+| MCP | `{platform}/mcp` | OPTIONAL, advertised by `inference.mcp`: `POST` (§9.9) |
 
 Request and response bodies, streaming (server-sent events) and headers are those of the OpenAI API
 [OpenAI.API] and the Anthropic Messages API [Anthropic.Messages] respectively. The platform MUST pass
@@ -1298,6 +1951,19 @@ The platform classifies the value:
 If more than one credential header is present with *different* non-empty values, the platform MUST
 use `Authorization` and ignore the others. The platform MUST strip every credential header before
 calling an upstream.
+
+**Person tokens on `/mcp`.** People reach governed tools through agents that hold either a
+developer key or the person's own develop-scoped token, so `/mcp`, and only `/mcp`, also accepts a
+**person token**. On `/mcp`, a value of three base64url segments is a person token when its issuer
+is `auth.issuer` (or `auth.tokenExchange.issuer`), its audience is `auth.audience`, and it carries a
+delegated scope: a space-separated value of its `scp` or `scope` claim equals the string advertised
+in `auth.scopes.develop` or `auth.scopes.admin`, or equals that string's final segment after its
+last `/`. The second form exists because identity providers that prefix scopes with the audience
+in requests often issue the bare name in tokens. For example, with `auth.scopes.develop` advertised
+as `api://ai.tangkraft.test/ai/ai.develop`, a token with `scp: "ai.develop"` is a person token;
+with `ai.develop` advertised, a token with `scope: "ai.develop openid"` is one. Any other
+three-segment value on `/mcp` is refused with `401 invalid_credential` in this version, including
+a workload token (Appendix A, issue 25). On `/openai` and `/anthropic` nothing changes.
 
 ### 9.3 GET {openai}/models
 
@@ -1342,6 +2008,11 @@ headers named `{callerContext.headerPrefix}{key}`:
 - every key/value of the registration's `context` (§8.7);
 - the reserved keys `project`, `app`, `stage`, and `developer` (developer keys only).
 
+Two further reserved keys are sent only by `/mcp` (§9.9.5): `user`, the username of the person
+behind the call for any kind of credential, and `connector`, the connector id. On `/mcp` the
+registration's `context` keys are sent for callers with a key exactly as on the other surfaces;
+callers with a person token have no registration and send none.
+
 The platform sets reserved keys and **overrides** any value the application supplied for them.
 Applications MAY send further `{prefix}{key}` headers for non-reserved keys; the platform MAY pass
 them through. When the registration's `context` sets no `projectName`, it defaults to the project's
@@ -1364,6 +2035,10 @@ Every successful L3 response MUST carry:
 
 These are for log correlation. The geography header is the platform's own claim, not independent
 evidence (§12.3).
+
+On `/mcp` the geography header is REQUIRED on every HTTP `200` answer. The `project`, `app` and
+`stage` headers are sent only when the caller presented a key, and name that key's registration;
+calls with a person token carry none, because no registration is charged.
 
 ### 9.7 Limits
 
@@ -1408,8 +2083,156 @@ On `/anthropic`:
 The Anthropic error shape has no `code` member, so the platform MUST begin `error.message` with the
 code followed by a colon.
 
+On `/mcp` the native shape has two layers. Refusals **before** the body is accepted as JSON-RPC
+(`401`, `403`, `405`, `413`, `415`) are `application/problem+json` (§5.5) with the codes above.
+Everything after that is JSON-RPC 2.0: JSON-RPC errors and tool results as defined in §9.9.6, with
+the protocol code in `data.code` or `_meta`. A platform that cannot reach its own tool-catalog
+component still answers a parsed JSON-RPC request in JSON-RPC, never with an HTTP `502`.
+
 Upstream errors (4xx from the provider for a malformed body, 5xx, overload) SHOULD be passed through
 in the same native shape, with credential and upstream identifiers removed.
+
+### 9.9 The MCP surface: `{platform}/mcp` (OPTIONAL)
+
+**Why one endpoint.** An agent that uses tools from five servers needs five configurations, five
+credentials and five places where access is decided, and the organisation cannot see the calls as
+a whole. The platform's MCP surface is a single Model Context Protocol server [MCP] at a fixed path
+of the platform URL. It lists exactly the tools the caller's groups were granted, forwards calls to
+the upstream that owns them, holds the calls that need approval, and records every call. An MCP host
+configures it once, with the credential its person or workload already has.
+
+This section applies when discovery has `inference.mcp` (§6.3). A platform without it answers
+`POST /mcp` with `404`. A platform that serves `/mcp` MUST NOT list a tool it cannot route: every
+tool in `tools/list` either runs (policy `direct`) or can be held for approval and then run (policy
+`ask`).
+
+#### 9.9.1 Transport and credentials
+
+- `/mcp` speaks MCP over the streamable HTTP transport with JSON-RPC 2.0 [JSON-RPC], **stateless**:
+  the platform issues no session id and answers `POST` only; `GET` and `DELETE` are `405`. A
+  request MAY carry `MCP-Protocol-Version` with `2025-03-26`, `2025-06-18` or `2025-11-25`; without
+  the header the platform treats the request as `2025-03-26`. Answers are `application/json`, also
+  to a client that accepts `text/event-stream`.
+- **Batches.** Under `2025-03-26` a JSON array body is a batch: each element is handled as its own
+  request, the answers form one JSON array, notifications get no element, and a batch of only
+  notifications gets `202`. Under later revisions a batch is JSON-RPC error `-32600`. Each
+  `tools/call` in a batch is recorded and held on its own.
+- **Credentials** (`inference.mcp.credentials`):
+  - `key`: an L3 key in any header of `credentials.keyHeaders`, with the precedence of §9.2. The
+    registration MUST be approved and not suspended (`403 registration_pending`,
+    `403 registration_suspended`). Developer keys and deployment keys both work.
+  - `bearer`: `Authorization: Bearer <person token>`, validated exactly as on L2 (§5.6) and holding
+    the develop scope (§9.2, *Person tokens on `/mcp`*).
+  - A workload token is refused with `401 invalid_credential` in this version (Appendix A,
+    issue 25).
+- **Refusals before JSON-RPC** use `application/problem+json` (§5.5): `401`, `403`, `405`, `413`
+  for a body larger than the platform accepts, `415` for a body that is not JSON. Once the body is
+  accepted, every answer is JSON-RPC (§9.9.6).
+- **Challenges.** `WWW-Authenticate: Bearer resource_metadata="…"` is sent only when the feature
+  `mcpOAuth` is offered **and** the request carried no credential at all. A presented but invalid
+  credential never gets a challenge, so a host configured with a key is never pushed into an OAuth
+  sign-in it cannot complete.
+- **`mcpOAuth`** (OPTIONAL). A platform offering it serves anonymous OAuth protected-resource
+  metadata [RFC9728] at `inference.mcp.resourceMetadata`, conventionally
+  `{platform}/.well-known/oauth-protected-resource/mcp`:
+  `{"resource": "{platform}/mcp", "authorization_servers": ["{auth.issuer}"],
+  "scopes_supported": ["{auth.scopes.develop}"], "bearer_methods_supported": ["header"]}`. A token
+  obtained that way is accepted when its audience is `auth.audience`; the `resource` the host sent
+  need not appear in the token.
+
+#### 9.9.2 Principals
+
+`/mcp` resolves each credential to a **principal**: a person, a workload, or both.
+
+| Credential | Person | Workload |
+| --- | --- | --- |
+| Person token | the token's person, with its claims | none |
+| Developer key | the key's developer, with the claims last observed for that person | the key's registration `(project, app, stage)`, holder `developer` |
+| Deployment key, exchanged key | none | the key's registration, holder `deployment` |
+
+- **Last observed claims.** A key carries no token, so the platform keeps, per username, the claims
+  named in `toolCatalog.claims` from the most recent person token it validated for that person (on
+  L2, on `/mcp`, or while minting), with the time it observed them, and evaluates claim rules for a
+  developer key against them. A person with no observation has no claims; explicit `people` rules
+  still match. These observations SHOULD survive a restart of the platform.
+- **Effective groups** are the groups the person is a member of together with the groups the
+  workload is a member of (Appendix A, issue 23).
+- **Effective tools** are the tools of every catalog grant, declared or requested (§8.17, §8.18), of
+  every effective group, restricted to `active` tools of connectors that are `ready` and enabled.
+- A grant, a revoked request or a disabled connector takes effect within 5 seconds.
+
+#### 9.9.3 Exposed tool names
+
+A tool is exposed as `{connectorId}_{upstreamToolName}`, for example
+`field-service_list_service_orders`. Connector ids contain no `_` (§5.4), so the first `_` splits the
+name unambiguously. An exposed name MUST match `^[A-Za-z0-9_-]{1,64}$`; a tool whose name would not
+cannot be activated (§8.16.1). Hosts that prefix tool names with the server name will show, for
+example, `platform` followed by the exposed name.
+
+#### 9.9.4 Methods
+
+| Method | Behaviour |
+| --- | --- |
+| `initialize` | `protocolVersion`: the client's if accepted, otherwise `2025-06-18`; `capabilities: {"tools": {"listChanged": false}}`; `serverInfo.name` equal to `inference.mcp.serverName`; `instructions` MAY tell the model that access is granted to groups |
+| `notifications/*` | `202 Accepted`, empty body |
+| `ping` | `{}` |
+| `tools/list` | Every effective tool of the caller (§9.9.2), sorted by exposed name, without pagination. Each tool carries its exposed `name` and the upstream's `title`, `description`, `inputSchema`, `outputSchema` and `annotations` unchanged, plus `_meta` with `ai-platform/connector` (the connector id) and `ai-platform/policy` (`direct` or `ask`), §19.16. An empty list is a valid answer |
+| `tools/call` | §9.9.5 |
+| any other method | JSON-RPC error `-32601`. This version aggregates tools only (Appendix A, issue 24) |
+
+#### 9.9.5 `tools/call`
+
+The platform processes a call in this order:
+
+1. Resolve `params.name` to a connector and an upstream tool. An unknown name is an error (§9.9.6).
+2. A tool that is not among the caller's effective tools is `tool_not_granted` (§9.9.6).
+3. Policy `direct`: forward (step 5).
+4. Policy `ask`: compute the arguments digest (§8.20). If an approved, unexpired approval exists
+   for this caller, tool and digest, mark it `consumed` and forward. Otherwise reuse the pending
+   approval for the same caller, tool and digest, or create one, and answer with a **tool result**
+   that says so:
+
+   ```json
+   { "isError": true,
+     "content": [ { "type": "text", "text": "approval_required: create_service_order needs approval. Ask an approver to open https://home.tangkraft.test/tools/approvals/ta_01JF… and then call the tool again with the same arguments." } ],
+     "_meta": { "ai-platform/approval": { "code": "approval_required", "approvalId": "ta_01JF…",
+                "approvalUrl": "https://home.tangkraft.test/tools/approvals/ta_01JF…",
+                "expiresAt": "2026-12-12T10:16:02Z" } } }
+   ```
+
+   The result has no `structuredContent`, because the tool's `outputSchema` describes the
+   upstream's result, not the platform's. "This caller" means the person when there is one, and the
+   workload otherwise. A host that retries a held call MUST resend identical arguments; it MAY carry
+   `params._meta["ai-platform/approval"] = {"approvalId": "ta_…"}`. When that id names an approval
+   of this caller and tool whose digest differs, the answer is a new `approval_required` whose text
+   says that the arguments differ from the held call, so a host that rewrites arguments learns why it
+   is asked again. After a denial or an expiry, the next identical call is answered once with
+   `approval_denied`; the call after that starts a new approval. An approval is single-use.
+5. **Forward** `tools/call` to the upstream with the upstream tool name and the unchanged
+   `arguments`, and return the upstream's result verbatim (`content`, `structuredContent`,
+   `isError`). The platform MUST strip every credential header and authenticates to the upstream
+   with its own credentials. It sends caller context with the advertised prefix (§9.5): for a key
+   caller the registration's `context`, then the reserved keys `project`, `app`, `stage` (when
+   there is a workload), `developer` (developer keys), `user` (the person's username, for any
+   credential) and `connector`. Upstreams MUST NOT authorize on these headers alone (§17).
+6. Record the call (§14.3).
+
+#### 9.9.6 Errors
+
+| Case | Answer |
+| --- | --- |
+| Unknown exposed name | JSON-RPC error `-32602`, `message` beginning `unknown_tool:`, `data: {"code": "unknown_tool"}` |
+| Not granted to the caller | JSON-RPC error `-32602`, `message` beginning `tool_not_granted:`, `data: {"code": "tool_not_granted", "requestUrl": "…"}`; `requestUrl` only for a person and with `accessRequests` |
+| Held for approval; approval denied or expired | Tool result, `isError: true`, `_meta["ai-platform/approval"].code` `approval_required` or `approval_denied` (§9.9.5) |
+| Arguments too large to hold | Tool result, `isError: true`, `_meta["ai-platform/approval"].code` `arguments_too_large` |
+| Upstream unreachable, failing or too slow | Tool result, `isError: true`, text beginning `upstream_unavailable:`, `_meta["ai-platform/error"] = {"code": "upstream_unavailable"}`, no `structuredContent` |
+| The platform cannot reach its own tool-catalog component | `tools/call`: the `upstream_unavailable` tool result above; any other method: JSON-RPC error `-32603` with `data: {"code": "upstream_unavailable"}` and the request's `id`. Never an HTTP `502` once the body is parsed |
+| Malformed JSON-RPC | `-32700` or `-32600`, as JSON-RPC defines |
+
+As on the other data-plane surfaces, clients switch on the protocol `code`, never on the message
+text. Errors that concern access (`tool_not_granted`) are JSON-RPC errors so that a host treats
+them as a refusal; errors a model can act on (approval, upstream trouble) are tool results so that
+the model reads them.
 
 ---
 
@@ -1596,7 +2419,10 @@ the usage but cannot see what the client writes to disk. See Appendix A, issue 2
 
 ### 14.1 What is attributed
 
-Every L3 request MUST be attributed to `(project, app, stage, platformModel)`, and additionally to
+This section concerns inference requests (`/openai`, `/anthropic`). Tool calls on `/mcp` consume no
+tokens and are recorded as tool activity instead (§14.3).
+
+Every inference request MUST be attributed to `(project, app, stage, platformModel)`, and additionally to
 the **person** when the credential is a developer key. Runtime credentials (deployment keys,
 workload tokens, exchanged keys) never carry a person. Usage records hold tokens (input, output,
 cached input where the upstream reports it) and request counts. The served geography SHOULD be
@@ -1635,6 +2461,52 @@ GET /api/v1/usage?project=kundeservice&stage=prod&from=2026-12-01&to=2026-12-08&
 
 Visibility: a person sees their own developer usage and project-level aggregates of projects they
 belong to; per-person rows of others are visible only to admins (§18).
+
+### 14.3 GET /tool-activity (OPTIONAL)
+
+**Why tool activity is separate from usage.** A tool call costs no tokens, so it has no place in
+`/usage`, and its interesting questions are different: *who* called *what*, through which group,
+with what outcome, and who approved it. Tool calls are therefore **attributed, not metered**: they
+never appear in `GET /usage`, and every `tools/call` on `/mcp` (§9.9.5) is recorded here, together
+with every change to the catalog, groups, grants and requests. `tools/list` is not recorded per
+call. This section applies when `toolCatalog.features` contains `activity`.
+
+```
+GET /api/v1/tool-activity?connector=field-service&from=2026-12-12&limit=50
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| `from`, `to` | Dates or timestamps; `to` exclusive |
+| `connector`, `group`, `person`, `project`, `outcome` | Filters |
+| `kind` | Item kinds to return (below). Without it, tool calls only; administrators MAY add `?include=changes` |
+| `limit`, `cursor` | Page size, and the opaque continuation token from `next` |
+
+```json
+{ "items": [ {
+  "id": "tc_01JF…", "kind": "tool.call", "at": "2026-12-12T10:01:02Z", "via": "key",
+  "person": "sara.holt@tangkraft.test",
+  "workload": { "project": "udvikling", "app": "coding-agent", "stage": "dev" },
+  "connector": "field-service", "tool": "create_service_order",
+  "outcome": "held", "approvalId": "ta_01JF…", "groups": ["service-team"],
+  "durationMs": 12, "argumentsDigest": "sha256:9f2c…", "error": null } ],
+  "next": null }
+```
+
+- Items are sorted newest first.
+- `via` is `key` or `bearer`. `groups` lists the caller's effective groups that hold the tool.
+- `outcome` is `ok` (the upstream answered with `isError: false`), `tool_error` (the upstream
+  answered with `isError: true`), `held` (an approval was created or is still pending), `denied`
+  (not granted, approval denied or expired, arguments too large) or `upstream_unavailable`.
+- Change items carry a `kind` of `catalog.put`, `catalog.delete`, `catalog.takeover`, `group.put`,
+  `group.delete`, `grant.put`, `grant.delete`, `request.created`, `request.decided`,
+  `request.revoked`, `approval.decided` or `claims.overage`; tool calls carry `tool.call`.
+- Items record an arguments digest (§8.20), **never** argument or result values.
+- **Visibility.** An administrator sees every item. Anyone else sees items where they are the
+  `person`, items on entries they own, and items whose `groups` include a group they own; change
+  items follow the same rule on the entry or group they touch.
+
+How long activity is retained is implementation-defined (§18).
 
 ---
 
@@ -1740,7 +2612,9 @@ normative rules for deploying clients are in §8.9.
 | `platform-lite` | L0 + L2 without authentication + L3 | a replay platform; a test fake | Register and mint without sign-in; grants are normally always active |
 | `platform` | L0 – L3 | a production platform; a twin; a partner platform | The full flow: sign-in, registration, approval, credentials |
 
-A platform at level `platform` MUST implement §6, §7.1, §7.5, §8.2–§8.11, §9, §11, §12 and §14.
+A platform at level `platform` MUST implement §6, §7.1, §7.5, §8.2–§8.11, §9 except §9.9, §11, §12
+and §14 except §14.3. Governed tools (§8.14–§8.20, §9.9, §14.3) are an optional feature (§16.2),
+so this list is exactly the one of Draft 1 and a Draft 1 platform stays conformant.
 
 ### 16.2 Optional features
 
@@ -1753,6 +2627,8 @@ A platform at level `platform` MUST implement §6, §7.1, §7.5, §8.2–§8.11,
 | Platform-written secrets | `credentials.vaultWriter` | §8.13 |
 | Anthropic Messages | `anthropic.messages` in `models.protocols` | §9.1, §9.3 |
 | Recording | project policy | §13.2 |
+| Governed tools | `toolCatalog` and `inference.mcp`; which parts, by `toolCatalog.features` (§19.12) | §8.14–§8.20, §9.9, §14.3 |
+| MCP-native authorization | `mcpOAuth` in `toolCatalog.features`; `inference.mcp.resourceMetadata` | §9.9.1 |
 
 ### 16.3 Client classes
 
@@ -1762,13 +2638,24 @@ A platform at level `platform` MUST implement §6, §7.1, §7.5, §8.2–§8.11,
 | Developer client | §6, §7.1, §8.2–§8.8, §15 | a CLI, an IDE plug-in, a local orchestrator |
 | Deploying client | §6, §7.1 or §7.3, §8.6–§8.13 | a CI step, an infrastructure-as-code provider |
 | Admin client | §7.5 admin, §8.5, §8.10, §8.11, §14 | the platform portal |
+| Tool client | §6, §9.9, and §7.1 when it uses a person token | an MCP host, a coding agent, an application that calls tools |
+| Catalog admin client | §7.5 admin, §8.14–§8.20, §14.3 | the platform portal; a declarer applying the platform team's configuration (§8.19) |
 
 ### 16.4 Conformance suite
 
 A client-side conformance suite, runnable against any platform URL, SHOULD accompany this
 specification before third parties build on it. It exercises discovery and origin rules, grants
 (active, capped, denied, pending, widening), credential holder derivation, staged commit, the kill
-switch bound, model resolution, error shapes and headers.
+switch bound, model resolution, error shapes and headers. For governed tools it also exercises:
+discovery members and their same-origin rule; declarative writes, the normal form, entity tags and
+round-trips; refusal of identity claims and of unadvertised claims; membership by claim, by person
+and by workload selector, through person tokens and developer keys; that every listed tool can be
+called; `tool_not_granted` and `unknown_tool`; the full `ask` cycle including single use, changed
+arguments and denial; access requests including revision checks, withdrawal and revocation;
+managed entries and take-over; activity without argument values; scope refusals; the 5-second bound
+for grants, removals and disabled connectors; that forged caller-context headers never reach an
+upstream; and that a platform without governed tools answers the new paths with `404`. A suite run
+should leave no state behind on the platform it tests, apart from the activity it caused.
 
 ---
 
@@ -1819,6 +2706,55 @@ project in upstream headers or replay variables.
 **Boundary claims.** The served-geography header is a claim by the platform. Auditors should rely on
 the attestation in the catalogue and on the data plane's declared location (§12.4).
 
+**Groups only.** Tool access is granted to groups (§8.14), never to a person, so that access is
+designed around roles and follows them. A claim rule on a claim that identifies one person would
+undo that quietly, which is why identity claims are refused as claim rules whatever a platform's
+configuration says, and why individuals can only be named through `members.people`, where they are
+visible as people.
+
+**Connector sources.** A connector's `source` names an address the platform itself will fetch. Only
+administrators write it, and a platform MAY restrict it further to an allow-list, because otherwise
+a writer could direct the platform at internal addresses it can reach and its callers cannot.
+
+**Tool descriptions and results are untrusted.** Tool names, descriptions, schemas and results come
+from upstreams and reach models as input; a malicious or compromised upstream can try to steer a
+model through them. Platforms SHOULD show people who publishes each connector. Activation is a
+separate administrator step for exactly this reason: with the default `newTools: "discovered"` a
+tool the upstream adds later is never published by a wildcard (§8.16.1), and `["*"]` in a grant
+covers only active tools (§8.17).
+
+**Upstream credentials and caller context.** Credential headers never reach an upstream; the
+platform authenticates to upstreams with credentials of its own. The caller-context headers it
+sends (§9.5, §9.9.5) are informational unless the hop from the platform to the upstream is itself
+authenticated, and an upstream MUST NOT authorize on them alone. A caller cannot forge them: the
+platform sets the reserved keys and overrides any value the caller supplied.
+
+**Approvals are bound to arguments.** An approval binds the caller, the tool and a digest of the
+canonical arguments (§8.20), and is used once. It cannot be replayed for another call, by another
+caller, or with changed arguments, and nobody can approve a call of their own.
+
+**Owners decide at develop scope.** Owners decide access requests and tool approvals with a
+develop-scoped token (§7.5), although §7.5 otherwise keeps approval to `admin`. The difference is
+deliberate. An owner's decision widens access only to an entry or group that owner already answers
+for; it never creates or approves a registration, mints a key or binds a deployer; it is recorded;
+and an administrator can remove the owner. Requiring `admin` instead would make ownership
+decorative and push every request to the platform team, which is the bottleneck groups exist to
+remove. Writes to the catalog, groups and grants remain `admin`.
+
+**`managedBy` is not authorization.** The manager guards against accidents: a portal editing an
+entry the next configuration apply would overwrite, or two declarers fighting over one entry. Any
+administrator can send any manager string, so `managedBy` cannot keep an administrator out and
+should not be relied on to.
+
+**Usernames can be reused.** `members.people` matches a username, which an identity provider may
+give to another person later. Platforms SHOULD record the subject matched for each listed username
+and show it to administrators (§8.14.2).
+
+**Developer keys carry old claims.** A developer key resolves to its person with the claims last
+observed for them (§9.9.2). Removing a role at the identity provider therefore takes effect for
+that key only when the person next signs in or the key expires; to cut a person's tool access at
+once, revoke their developer keys (Appendix A, issue 22).
+
 **Transport.** `http` is allowed only on loopback. Twins with `http` URLs therefore cannot be
 reached across a network.
 
@@ -1845,10 +2781,29 @@ addresses, customer data and secrets that a developer pasted while testing. Impl
 recording clients SHOULD redact secrets by default, SHOULD replace caller-context values with
 variables, and SHOULD warn before writing. This draft defines no redaction of personal data, and
 projects that permit recording should treat scenario folders as containing personal data (Appendix
-C, issue 2).
+A, issue 2).
 
 **Logs.** Platforms SHOULD NOT log prompt or completion bodies by default. Where they do, the
 retention, access and geography of those logs fall under the same data boundary as the requests.
+
+**Tool activity.** Tool activity (§14.3) records who called which tool, through which groups, and
+the outcome. It records an arguments digest, never argument or result values. There is one
+exception, stated here so that it is not missed: a call held for approval (§8.20) keeps its **full
+arguments**, bounded in size, visible only to the caller and the deciders, and deleted when the
+approval is consumed, denied or expires; an approver cannot otherwise know what they approve.
+Per-person activity of others is visible only to administrators, to owners of the entry concerned,
+and to owners of a group the item was attributed to. How long activity is kept is
+implementation-defined; a platform SHOULD define and publish a retention period for it, as it must
+for per-person usage.
+
+**Usernames to tool upstreams.** `/mcp` sends the person's username to the upstream as the
+caller-context key `user` (§9.5). The advice for `developer` above applies: platforms SHOULD send a
+pseudonymous identifier where the upstream does not need the address, and SHOULD NOT connect
+upstreams that are not data processors under the platform's agreements.
+
+**Observed claims.** To evaluate claim rules for developer keys, a platform keeps the configured
+claims of each person it has seen (§9.9.2). These are personal data; the platform SHOULD keep only
+the claim names listed in `toolCatalog.claims`.
 
 **Token caches.** Developer tools keep refresh tokens and developer keys on disk. They SHOULD store
 them outside the source tree, with owner-only file permissions, keyed by platform id, and SHOULD
@@ -1879,7 +2834,7 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 
 | Code | Status | Surface | Meaning |
 | --- | --- | --- | --- |
-| `invalid_credential` | 401 | L3 | §9.8 |
+| `invalid_credential` | 401 | L3, L2 | §9.8, §5.6; on `/mcp` §9.9.1 |
 | `scope_required` | 403 | L2 | The token lacks the required scope (RFC 6750 §3.1 `insufficient_scope`) |
 | `model_not_allowed` | 403 | L3 | §9.4 |
 | `boundary_violation` | 403 | L3 | §12.3 |
@@ -1888,18 +2843,33 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 | `stage_mismatch` | 403 | L3, L2 | Credential or token used on another stage or project |
 | `deployer_not_bound` | 403 | L2 (on L1 as `invalid_grant`, §7.3) | §7.3, §8.11 |
 | `app_owned_elsewhere` | 403 | L2 | §8.6 |
-| `not_a_member` | 403 | L2 | §8.6 |
+| `not_a_member` | 403 | L2 | §8.6, §8.18 |
 | `recording_not_allowed` | 403 | L2 | §13.2 |
 | `vault_target_taken` | 403 | L2 | §8.13 |
 | `not_found` | 404 | L2 | Unknown or invisible project, app or credential |
 | `unknown_stage` | 404 | L2 | §11 |
 | `conflict` | 409 | L2 | Duplicate project id |
 | `workload_bound_elsewhere` | 409 | L2 | §8.12 |
-| `revision_changed` | 409 | L2 | §8.10 |
+| `revision_changed` | 409 | L2 | §8.10, §8.18, §8.20 |
 | `invalid_request` | 422 | L2 | Malformed body or identifier |
 | `holder_mismatch` | 422 | L2 | §8.8.1 |
 | `deployer_subject_not_exact` | 422 | L2 | §8.11 |
 | `token_limit_exceeded` | 429 | L3 | §9.7 |
+| `managed_elsewhere` | 409 | L2 | The entry has another manager; problem member `managedBy` (§8.19) |
+| `already_member` | 409 | L2 | §8.18 |
+| `request_not_pending` | 409 | L2 | The access request or tool approval is no longer pending (§8.18, §8.20) |
+| `precondition_failed` | 412 | L2 | `If-Match` or `If-None-Match` failed (§8.19) |
+| `claim_not_allowed` | 422 | L2 | §8.14.2 |
+| `member_kind_unsupported` | 422 | L2 | §8.14.2 |
+| `source_type_unsupported` | 422 | L2 | §8.16 |
+| `tool_name_invalid` | 422 | L2 | §8.16.1 |
+| `grant_target_unknown` | 422 | L2 | §8.17, §8.18 |
+| `upstream_unavailable` | 502 on L2; on `/mcp` in a tool result or `data.code` | L2, L3 (`/mcp`) | §8.16.2, §9.9.6 |
+| `unknown_tool` | — | L3 (`/mcp`, JSON-RPC `data.code`) | §9.9.6 |
+| `tool_not_granted` | — | L3 (`/mcp`, JSON-RPC `data.code`) | §9.9.6 |
+| `approval_required` | — | L3 (`/mcp`, tool result `_meta`) | §9.9.5 |
+| `approval_denied` | — | L3 (`/mcp`, tool result `_meta`) | §9.9.5 |
+| `arguments_too_large` | — | L3 (`/mcp`, tool result `_meta`) | §8.20 |
 
 ### 19.4 OAuth parameters and token types
 
@@ -1942,7 +2912,71 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 ### 19.9 Scopes (abstract)
 
 `develop`, `deploy`, `admin`. The concrete scope strings are platform-specific and advertised in
-`auth.scopes`.
+`auth.scopes`. Governed tools add no scope (§7.5).
+
+### 19.10 Catalog entry kinds
+
+| Value | Meaning |
+| --- | --- |
+| `connector` | An upstream tool source and its published tools (§8.16) |
+| `dataPackage` | Reserved. No semantics in this version (Appendix A, issue 19) |
+
+### 19.11 Membership rule kinds
+
+| Value | Meaning |
+| --- | --- |
+| `person` | An explicit username (`members.people`) |
+| `claim` | An identity-provider claim value (`members.claims`) |
+| `workload` | A registration selector (`members.workloads`) with `holder` `deployment` (default), `developer` or `*` |
+| `request` | Only as `matchedBy.kind`: an approved membership request (§8.18) |
+
+### 19.12 Tool-catalog features
+
+| Value | Offers |
+| --- | --- |
+| `claimMembers` | Claim rules (§8.14.2) |
+| `workloadMembers` | Workload selectors (§8.14.2) |
+| `askPolicy` | The policy `ask` and tool approvals (§8.20) |
+| `accessRequests` | Access requests (§8.18) |
+| `activity` | Tool activity (§14.3) |
+| `managedBy` | Managed entries (§8.19) |
+| `mcpOAuth` | OAuth protected-resource metadata on `/mcp` (§9.9.1) |
+
+### 19.13 Connector source types
+
+| Value | Meaning |
+| --- | --- |
+| `mcp` | An MCP server reached over the streamable HTTP transport |
+| `openapi` | Reserved. An HTTP API described by an OpenAPI document |
+
+### 19.14 Access-request kinds
+
+`grant`, `membership` (§8.18).
+
+### 19.15 Tool policies
+
+| Value | Meaning |
+| --- | --- |
+| `direct` | A granted call runs at once |
+| `ask` | Each call is held until approved, and runs once (§8.20) |
+
+Connector `newTools` values (§8.16.1), in the same registry:
+
+| Value | Meaning |
+| --- | --- |
+| `discovered` | Default. A tool the upstream adds later stays unpublished until an administrator names it |
+| `active` | A tool the upstream adds later is published on the next refresh, with policy `ask` unless the upstream marks it read-only |
+
+### 19.16 MCP `_meta` keys
+
+| Key | Where | Value |
+| --- | --- | --- |
+| `ai-platform/connector` | each tool in `tools/list` | The connector id |
+| `ai-platform/policy` | each tool in `tools/list` | `direct` or `ask` |
+| `ai-platform/approval` | a tool result; a retried `tools/call` request | `{code, approvalId, approvalUrl, expiresAt}` in a result; `{approvalId}` in a request (§9.9.5) |
+| `ai-platform/error` | a tool result | `{code}` (§9.9.6) |
+
+`inference.mcp.credentials` values are `key` and `bearer`; `workload` is reserved (§6.3).
 
 ---
 
@@ -1966,10 +3000,14 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 - **[RFC3339]** Klyne, G. and C. Newman, "Date and Time on the Internet: Timestamps", RFC 3339, July 2002.
 - **[OpenAI.API]** OpenAI, "API Reference" (Chat Completions, Responses, Embeddings, Models, error objects), https://platform.openai.com/docs/api-reference.
 - **[Anthropic.Messages]** Anthropic, "Messages API", "Count tokens", "Models" and "Errors", https://docs.anthropic.com/en/api/messages.
+- **[MCP]** "Model Context Protocol" specification, revisions 2025-03-26, 2025-06-18 and 2025-11-25, https://modelcontextprotocol.io/specification.
+- **[JSON-RPC]** JSON-RPC Working Group, "JSON-RPC 2.0 Specification", https://www.jsonrpc.org/specification.
+- **[RFC8785]** Rundgren, A., Jordan, B. and S. Erdtman, "JSON Canonicalization Scheme (JCS)", RFC 8785, June 2020.
 
 ### 20.2 Informative references
 
 - **[OIDC.Discovery]** Sakimura, N., Bradley, J., Jones, M. and E. Jay, "OpenID Connect Discovery 1.0".
+- **[RFC9728]** Jones, M.B., Hunt, P. and A. Parecki, "OAuth 2.0 Protected Resource Metadata", RFC 9728, April 2025.
 - **[RFC9396]** Lodderstedt, T., Richer, J. and B. Campbell, "OAuth 2.0 Rich Authorization Requests", RFC 9396, May 2023.
 - **[RFC6648]** Saint-Andre, P., Crocker, D. and M. Nottingham, "Deprecating the "X-" Prefix and Similar Constructs in Application Protocols", RFC 6648, June 2012.
 - **[ISO3166-1]** ISO, "Codes for the representation of names of countries and their subdivisions – Part 1: Country code".
@@ -1980,8 +3018,9 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 
 ## Appendix A. Open issues
 
-These questions are open in this draft. Where the editors lean one way, the issue carries their
-current recommendation.
+These questions are open in this draft, except where an issue is marked closed: a closed issue
+keeps its number and says which change closed it. Where the editors lean one way, the issue carries
+their current recommendation.
 
 1. **Recording on production-tier projects**. Should project policy carry
    `recording.stages` so that recording is allowed only at `dev`, or should recording be allowed
@@ -2010,7 +3049,9 @@ current recommendation.
     protocols only, until there is a concrete need for translation.*
 10. **Third-party adoption and the conformance suite**. The suite (§16.4) should exist before
     third parties implement the protocol.
-11. **MCP surface.** `inference.mcp` and `{platform}/mcp` are reserved but unspecified.
+11. **MCP surface.** *Closed in Draft 2 by §9.9.* Draft 1 reserved `inference.mcp` and
+    `{platform}/mcp` without specifying them. Draft 2 specifies the surface as an optional feature,
+    governed by the tool catalog (§8.14–§8.20), with `inference.mcp` advertising it (§6.3).
 12. **Caller-context prefix.** RFC 6648 discourages `x-` prefixes. Should a neutral default (for
     example `ai-platform-`) be RECOMMENDED? The prefix is advertised in discovery, so a platform can
     choose another without breaking clients.
@@ -2034,6 +3075,36 @@ current recommendation.
     grants that stay within the tier's defaults?
 18. **Default pending behaviour.** `fail` is RECOMMENDED (§8.7). Should the protocol require
     `wait` to carry a timeout, so that no implementation can block a CI runner indefinitely?
+19. **Data packages.** Whether governed data (datasets, documents, query endpoints) should become
+    catalog entries of kind `dataPackage`, with the same groups, catalog grants and access requests
+    as connectors. *Recommended: yes; the kind is reserved (§19.10) so that the model need not
+    change when it arrives.*
+20. **Ask by elicitation.** Whether a call with policy `ask` should also be satisfiable within the
+    session, through MCP elicitation where the host supports it, instead of hold and retry (§9.9.5).
+    *Recommended: later; hold and retry works with stateless transports and every host.*
+21. **MCP-native authorization.** Whether a platform MUST offer OAuth protected-resource metadata
+    [RFC9728] on `/mcp`, so that MCP hosts can sign in by themselves. *Recommended: SHOULD,
+    advertised as the feature `mcpOAuth` (§9.9.1).*
+22. **Claims behind a key.** A developer key carries a person but no token, so claim rules use the
+    person's last observed claims (§9.9.2). Should the protocol set a maximum age for them?
+    *Recommended: the stage's developer-key lifetime.*
+23. **Developer-key principals.** A developer key resolves to the person **and** the workload, and
+    the effective groups are their union (§9.9.2). Should it be their intersection, or the person
+    only?
+24. **Resources and prompts.** Whether `/mcp` should also aggregate MCP resources and prompts from
+    connectors, under the same grants.
+25. **Workload tokens on `/mcp`.** This version refuses them (§9.2). Should a workload token
+    resolve, through its workload binding, to its registration as a workload principal?
+    *Recommended: yes, advertised as the credential `workload` in `inference.mcp.credentials`.*
+26. **A non-person declarer.** Catalog, group and grant writes need `admin` (§7.5), and admin
+    tokens are not stored, so a configuration pipeline in CI cannot apply declarations (§8.19).
+    Should a deploy-scoped token, through a deployer binding, be allowed to write entries whose
+    `managedBy` that binding names? *Recommended: yes, limited to that manager string.*
+27. **Project squatting in workload selectors.** A workload selector names a project by id
+    (§8.14.2), and may name one that does not exist yet. Where projects are self-service, a person
+    could create a project of that name and mint developer keys in it. The default `holder:
+    "deployment"` keeps such developer keys from matching, but selectors with `holder` `developer`
+    or `*` remain exposed. Should selectors bind to an immutable project identifier instead?
 
 ## Appendix B. Diagrams (informative)
 
@@ -2052,7 +3123,7 @@ text wins.
   deploying clients ────▶│     /.well-known/ai-platform   L0 discovery                    │
   workloads ────────────▶│     /oauth/…                   L1 sign-in (or the IdP's own)   │
                          │     /api/v1/…                  L2 control plane                │
-                         │     /openai/v1  /anthropic     L3 data plane                   │
+                         │     /openai/v1  /anthropic  /mcp   L3 data plane (+ tools)     │
                          │        │                                                      │
                          │        ▼                                                      │
                          │  model sources: cloud model services, hosted EU inference,    │
@@ -2075,6 +3146,7 @@ URL.
 | Workload | no | optional key exchange (§7.4) | no | yes, the only layer it uses |
 | Operator | yes | interactive, step-up | approve, suspend, deployers, projects, usage | no |
 | Portal | yes | as the signed-in person | on behalf of that person | no |
+| MCP host or agent (governed tools) | yes | device flow, or none with a developer key | catalog, groups and access requests, as the person | `/mcp` only (§9.9) |
 
 ### B.3 Grant states
 
