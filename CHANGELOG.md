@@ -27,6 +27,11 @@ contract stays `ai-platform/1` and the `platform` level's MUST list is unchanged
 - New proposed registries §19.10–§19.16: catalog entry kinds (`dataPackage` reserved),
   membership rule kinds, tool-catalog features, connector source types, access-request kinds, tool
   policies, MCP `_meta` keys.
+- `ownerGroups` may name a group that does not exist yet; it makes no one an owner until the group
+  exists, and deleting a group leaves the ids that name it as written (§8.14.1). A declarer's pass
+  therefore works on an empty platform whatever the order of connectors and groups (§8.19).
+- `/mcp` refusals before JSON-RPC: an unsupported `MCP-Protocol-Version` is `400 invalid_request`
+  (§9.9.1), and `400`, `405`, `413` and `415` carry `invalid_request` (§9.8, §19.3).
 - New open issues 19–27 in Appendix A.
 - Editorial: §18 referred to a non-existent "Appendix C, issue 2"; it now reads Appendix A.
 

@@ -1452,7 +1452,7 @@ PUT /api/v1/groups/service-team
 | --- | --- | --- |
 | `displayName`, `description` | string | Display |
 | `owners` | array of usernames | People who may decide membership requests for this group (§8.18) and see its activity (§14.3) |
-| `ownerGroups` | array of group ids | Groups whose effective members are owners too. RECOMMENDED over `owners`, so that the right to decide follows roles just as access does. Evaluated one level deep: an owner group's own `ownerGroups` are not followed. An unknown group id is `422 invalid_request` |
+| `ownerGroups` | array of group ids | Groups whose effective members are owners too. RECOMMENDED over `owners`, so that the right to decide follows roles just as access does. Evaluated one level deep: an owner group's own `ownerGroups` are not followed. An id that does not match the identifier pattern (§8.19) is `422 invalid_request`; an id that names no group is accepted and makes no one an owner until a group of that id exists |
 | `members.people` | array of usernames | Explicit people, compared case-insensitively |
 | `members.claims` | array of `{claim, value}` | Identity-provider claim values (§8.14.2) |
 | `members.workloads` | array of selectors | Registrations whose credentials are members (§8.14.2) |
@@ -1461,6 +1461,14 @@ PUT /api/v1/groups/service-team
 
 Owning a group gives no access by itself. Every array is optional and defaults to empty; a group
 with no members is valid.
+
+`ownerGroups` may name a group that does not exist yet, as a workload selector may name a project
+that does not exist yet (§8.14.2), so that a configuration can be applied in one pass on an empty
+platform: a connector or a group can name an owner group declared later in the same configuration,
+and two groups can name each other. Deleting a group leaves every `ownerGroups` that names it as
+written; the id then makes no one an owner, and a group later created with the same id makes its
+members owners again. Only administrators create groups (§7.5), so that id cannot be claimed by
+anyone else. Platforms SHOULD show administrators an `ownerGroups` id that names no group.
 
 The response (`201 Created` with `Location`, or `200 OK`) is the group in normal form (§8.19) with
 the common read members and, when access requests have added members, `approvedMembers`:
@@ -1845,9 +1853,12 @@ can send any manager string (§17).
 
 **A declarer's pass (informative).** A declarer holding an administrator token applies its
 configuration in one pass: it reads discovery and stops with an error if `toolCatalog` is absent;
-it `PUT`s each connector, then each group, then each grant, all with its `managedBy`; then it lists
-groups, catalog and grants and deletes, with `?managedBy=`, every entry that carries its manager
-and that its configuration no longer declares, grants first, then groups, then connectors. It
+it `PUT`s each connector, then each group, then each grant, all with its `managedBy`. Connectors
+and groups may come in any order, because `ownerGroups` may name a group that does not exist yet
+(§8.14.1); grants come last, because a grant needs its group (`404 not_found`) and its entry
+(`422 grant_target_unknown`, §8.17). It then lists groups, catalog and grants and deletes, with
+`?managedBy=`, every entry that carries its manager and that its configuration no longer declares,
+grants first, then groups, then connectors. It
 reports a `409 managed_elsewhere` and moves on instead of forcing it, retries the whole pass only on
 network errors, `5xx` and `429`, and stops on any other `4xx`, because a bad declaration does not
 fix itself. Seeding a demonstration or a test platform uses the same pass, not a side channel.
@@ -2084,9 +2095,10 @@ The Anthropic error shape has no `code` member, so the platform MUST begin `erro
 code followed by a colon.
 
 On `/mcp` the native shape has two layers. Refusals **before** the body is accepted as JSON-RPC
-(`401`, `403`, `405`, `413`, `415`) are `application/problem+json` (§5.5) with the codes above.
-Everything after that is JSON-RPC 2.0: JSON-RPC errors and tool results as defined in §9.9.6, with
-the protocol code in `data.code` or `_meta`. A platform that cannot reach its own tool-catalog
+(`400`, `401`, `403`, `405`, `413`, `415`) are `application/problem+json` (§5.5): `401` and `403`
+with the codes above, and `400`, `405`, `413` and `415` with `invalid_request` (§9.9.1). Everything
+after that is JSON-RPC 2.0: JSON-RPC errors and tool results as defined in §9.9.6, with the
+protocol code in `data.code` or `_meta`. A platform that cannot reach its own tool-catalog
 component still answers a parsed JSON-RPC request in JSON-RPC, never with an HTTP `502`.
 
 Upstream errors (4xx from the provider for a malformed body, 5xx, overload) SHOULD be passed through
@@ -2111,8 +2123,10 @@ tool in `tools/list` either runs (policy `direct`) or can be held for approval a
 - `/mcp` speaks MCP over the streamable HTTP transport with JSON-RPC 2.0 [JSON-RPC], **stateless**:
   the platform issues no session id and answers `POST` only; `GET` and `DELETE` are `405`. A
   request MAY carry `MCP-Protocol-Version` with `2025-03-26`, `2025-06-18` or `2025-11-25`; without
-  the header the platform treats the request as `2025-03-26`. Answers are `application/json`, also
-  to a client that accepts `text/event-stream`.
+  the header the platform treats the request as `2025-03-26`. A request whose header carries any
+  other value is refused with `400 invalid_request`, as MCP requires for an unsupported protocol
+  version, and the problem's `detail` SHOULD list the accepted values. Answers are
+  `application/json`, also to a client that accepts `text/event-stream`.
 - **Batches.** Under `2025-03-26` a JSON array body is a batch: each element is handled as its own
   request, the answers form one JSON array, notifications get no element, and a batch of only
   notifications gets `202`. Under later revisions a batch is JSON-RPC error `-32600`. Each
@@ -2125,9 +2139,12 @@ tool in `tools/list` either runs (policy `direct`) or can be held for approval a
     the develop scope (§9.2, *Person tokens on `/mcp`*).
   - A workload token is refused with `401 invalid_credential` in this version (Appendix A,
     issue 25).
-- **Refusals before JSON-RPC** use `application/problem+json` (§5.5): `401`, `403`, `405`, `413`
-  for a body larger than the platform accepts, `415` for a body that is not JSON. Once the body is
-  accepted, every answer is JSON-RPC (§9.9.6).
+- **Refusals before JSON-RPC** use `application/problem+json` (§5.5): `401` and `403` with the
+  credential and registration codes above (`invalid_credential`, `registration_pending`,
+  `registration_suspended`), and `invalid_request` for the rest: `400` for an unsupported
+  `MCP-Protocol-Version`, `405` for `GET` and `DELETE`, `413` for a body larger than the platform
+  accepts, `415` for a body whose media type is not `application/json`. Once the body is accepted,
+  every answer is JSON-RPC (§9.9.6).
 - **Challenges.** `WWW-Authenticate: Bearer resource_metadata="…"` is sent only when the feature
   `mcpOAuth` is offered **and** the request carried no credential at all. A presented but invalid
   credential never gets a challenge, so a host configured with a key is never pushed into an OAuth
@@ -2851,7 +2868,7 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 | `conflict` | 409 | L2 | Duplicate project id |
 | `workload_bound_elsewhere` | 409 | L2 | §8.12 |
 | `revision_changed` | 409 | L2 | §8.10, §8.18, §8.20 |
-| `invalid_request` | 422 | L2 | Malformed body or identifier |
+| `invalid_request` | 422 on L2; 400, 405, 413, 415 on `/mcp` | L2, L3 (`/mcp`) | Malformed body or identifier; on `/mcp` a refusal before JSON-RPC (§9.9.1) |
 | `holder_mismatch` | 422 | L2 | §8.8.1 |
 | `deployer_subject_not_exact` | 422 | L2 | §8.11 |
 | `token_limit_exceeded` | 429 | L3 | §9.7 |
