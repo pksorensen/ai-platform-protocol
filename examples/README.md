@@ -7,7 +7,8 @@ per language that signs in, gets a key and calls a model on both the OpenAI and 
 Every example is an [Aspire](https://aspire.dev) AppHost that runs a local platform (the Agentics
 `AIPlatform.Emulator`, from the Agentics hosting kit) with a model source behind it. **The examples are
 identical apart from the model-source block** marked in each AppHost. Everything in them is
-fictional: Tangkraft and `*.tangkraft.test` do not exist.
+fictional: Tangkraft and `*.tangkraft.test` do not exist. (One exception to "identical": 04 also starts
+the Foundry emulator it routes to, above the block.)
 
 ## Status
 
@@ -85,10 +86,11 @@ export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all:
 ```
 
 `aspire.config.json` names its integrations under `packages`, as a NuGet version or a path to a `.csproj`,
-and takes no variables, so `use-kit.sh` rewrites that one value. The committed value is the kit's next
-NuGet version; run `./use-kit.sh --nuget <version>` to go back before committing. Once the kit is
+and takes no variables, so `use-kit.sh` rewrites that one value. The committed value, `0.4.0`, is a
+placeholder for a kit release that does not exist yet; the TypeScript and Go AppHosts have only been run
+against a source checkout. Run `./use-kit.sh --nuget <version>` to go back before committing. Once the kit is
 released, .NET users pass `-p:AgenticsAiKitVersion=<version>` instead, and the platform emulator runs from
-its container image.
+its container image (also not yet tried).
 
 ### .NET
 
@@ -120,9 +122,10 @@ aspire stop
 
 Each example's platform listens on `http://localhost:77NN` (NN is the example number) in every
 language, so any client works against any AppHost. Keys for 02, 03, 05 and 06 are Aspire parameters
-marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`): set them with
-`dotnet user-secrets set Parameters:openai-key …`, as `Parameters__openai-key` in the environment, or in
-the dashboard when Aspire asks. The provider key reaches only the platform; clients only ever hold an
+marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`): set them as
+`Parameters__openai-key` in the environment, with `dotnet user-secrets set Parameters:openai-key …` (.NET
+AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
+to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
 `aip_` platform key (§9.2).
 
 The platform keeps its state (projects, keys, usage) under `.local/` in the example's directory. Delete it
