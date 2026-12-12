@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything shared is in ../Directory.Build.props. -->
+  <PropertyGroup>
+    <UserSecretsId>aipp-example-05-scaleway</UserSecretsId>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,15 @@
+{
+  "name": "aipp-smoke-ts",
+  "private": true,
+  "type": "module",
+  "description": "ai-platform/1 smoke client (TypeScript): the same steps as the .NET and Go clients.",
+  "scripts": {
+    "smoke": "tsx smoke.ts"
+  },
+  "engines": { "node": ">=20.19" },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "@types/node": "^20.19.0"
+  }
+}

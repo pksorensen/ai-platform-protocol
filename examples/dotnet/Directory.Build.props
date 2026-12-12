@@ -1,0 +1,41 @@
+<Project>
+  <!--
+    Shared by every .NET AppHost under examples/dotnet. The examples use the Agentics hosting kit
+    (Agentics.Extensions.Aspire.AI): AddAIGateway(...).RunAsEmulator() runs a local ai-platform/1
+    platform, and WithFakeLlm / WithOpenAI / WithVercelAIGateway / WithFoundry / WithScaleway /
+    WithHetzner put a model source behind it.
+
+    Two ways to get the kit:
+      * from a source checkout: set AGENTICS_AI_KIT_SOURCE to its root. The platform emulator then
+        also runs from that source.
+      * from NuGet: set AgenticsAiKitVersion (-p:AgenticsAiKitVersion=x.y.z) to a release that has
+        the multi-upstream verbs. The emulator then runs from its container image.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AspireVersion>17.0.1</AspireVersion>
+    <AgenticsAiKitSource Condition="'$(AgenticsAiKitSource)' == '' and '$(AGENTICS_AI_KIT_SOURCE)' != ''">$([MSBuild]::EnsureTrailingSlash('$(AGENTICS_AI_KIT_SOURCE)'))</AgenticsAiKitSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="$(AspireVersion)" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)" />
+    <Compile Include="$(MSBuildThisFileDirectory)Kit.cs" Link="Kit.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AgenticsAiKitSource)' != ''">
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.AI/Aspire.Hosting.AI.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.csproj" IsAspireProjectResource="false" />
+    <AssemblyMetadata Include="AgenticsAiKitSource" Value="$([System.IO.Path]::GetFullPath('$(AgenticsAiKitSource)'))" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' != ''">
+    <PackageReference Include="Agentics.Extensions.Aspire.AI" Version="$(AgenticsAiKitVersion)" />
+    <PackageReference Include="Agentics.Extensions.Aspire.Foundry" Version="$(AgenticsAiKitVersion)" />
+  </ItemGroup>
+  <Target Name="RequireAgenticsKit" BeforeTargets="ResolveProjectReferences;CollectPackageReferences"
+          Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' == ''">
+    <Error Text="These examples need the Agentics hosting kit. Set AGENTICS_AI_KIT_SOURCE to a checkout of it, or pass -p:AgenticsAiKitVersion=&lt;a release with WithFakeLlm&gt;. See examples/README.md." />
+  </Target>
+</Project>
