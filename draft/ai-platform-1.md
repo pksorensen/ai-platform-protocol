@@ -1468,7 +1468,7 @@ platform: a connector or a group can name an owner group declared later in the s
 and two groups can name each other. Deleting a group leaves every `ownerGroups` that names it as
 written; the id then makes no one an owner, and a group later created with the same id makes its
 members owners again. Only administrators create groups (§7.5), so that id cannot be claimed by
-anyone else. Platforms SHOULD show administrators an `ownerGroups` id that names no group.
+anyone else.
 
 The response (`201 Created` with `Location`, or `200 OK`) is the group in normal form (§8.19) with
 the common read members and, when access requests have added members, `approvedMembers`:
