@@ -102,6 +102,36 @@ carries both paths. Not wrong, but a platform could always publish `deviceAuthor
 appends `/v1/messages`. That follows each SDK's convention and §9.1 shows it, but a client that builds
 URLs by hand trips on it. A sentence in §6 next to the two fields would do.
 
+### F11. Some catalogue members describe the implementation, not the model (§8.3, §10.3)
+
+The kit's hosting verbs build one neutral catalog that any implementation can read: upstreams (id,
+kind, base URL, the *name* of the key parameter) and routes (platform model → upstream + upstream
+model, with family, geography, protocols, attestation). The emulator is one translation of it; a
+proxy's `model_list` (`model_name` → `model`, `api_base`, `api_key`) is another, and the kit's tests
+produce one. Most of §8.3 maps onto that cleanly. Three members do not:
+
+- **`protocols`** (§8.3: "the model can be reached over"; §10.3: "natively, or through translation
+  the platform explicitly offers"). Whether a model is reachable over `anthropic.messages` depends on
+  the implementation, not on the declaration: a pass-through gateway can only offer what the upstream
+  speaks, a translating one can offer more. A declaration shared by several implementations can only
+  say what the upstream speaks natively, and each implementation has to compute the advertised set.
+  Suggestion: say in §8.3 that `protocols` is the platform's offer, and that a platform MUST NOT list a
+  protocol it neither passes through nor translates.
+- **`geography` and `attestation` with more than one route.** One platform name may sensibly route
+  to several deployments (fallback, load spreading). §8.3 gives a model one `geography` array and one
+  `attestation`, and does not say how they combine. Suggestion: the union of the routes' geographies
+  and the weakest attestation, stated in §8.3 or §12.2.
+- **`pins`** ("Pinned names that currently resolve to the same upstream"). A pin exists to keep
+  resolving to the old upstream model after the unpinned name moves (§10.2 step 2). At that moment it
+  no longer resolves to the same upstream, so it drops out of `pins`, and it is not an `id` either: a
+  name that still resolves becomes invisible in the catalogue. In a route table a pin is simply its own
+  route. Suggestion: list pinned names as catalogue entries in their own right (with
+  `deprecatedAfter`), and keep `pins` on the moving name as a hint.
+
+`kinds` and `deprecatedAfter` have no hosting input in the kit yet (every model is `chat`), and tier
+defaults (§10.2 step 4) are per tier in the spec but one map in the kit; both are kit gaps, not spec
+problems.
+
 ## Hosting and tooling (not the spec, recorded so they are not mistaken for it)
 
 - **Polyglot AppHosts work with a custom C# integration.** A TypeScript and a Go AppHost that list the
@@ -119,3 +149,8 @@ URLs by hand trips on it. A sentence in §6 next to the two fields would do.
   `Model("x", "d", "f", []string{"SE"}, aspire.ModelProtocols{...})`.
 - **Callbacks with only setters** (`RunAsEmulator`) become `await o.hostPort.set(7701)` in TypeScript and
   `o.SetHostPort(&port)` in Go.
+- **The catalog is implementation-neutral.** `WithFakeLlm`, `WithOpenAI`, `WithHetzner` and the other
+  verbs only fill `AIGatewayResource.Catalog` (plain, serialisable, key values never in it);
+  `RunAsEmulator` translates it into the emulator's configuration at start. A Foundry upstream's
+  address is known only at start, so its `baseUrl` is empty in the catalog and the emulator binding
+  supplies it.
