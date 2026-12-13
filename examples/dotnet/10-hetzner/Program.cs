@@ -25,8 +25,9 @@ var costCap = decimal.Parse(hetzner["CostCap"] ?? "1.00", CultureInfo.InvariantC
 var hetznerKey = builder.AddParameter("hetzner-key", secret: true);
 ai.WithHetzner(hetznerKey, h =>
 {
-    // Asked for only when the platform mints tokens, so the shared mode needs one secret.
-    h.ApiToken = mode == "shared" ? null : builder.AddParameter("hetzner-api-token", secret: true);
+    // Asked for only when the platform mints tokens, so the shared mode needs one secret. Hetzner:CleanUp=true asks
+    // for it in shared mode too: the platform then deletes the tokens it minted in an earlier pool or registration run.
+    h.ApiToken = mode == "shared" && !hetzner.GetValue("CleanUp", false) ? null : builder.AddParameter("hetzner-api-token", secret: true);
     h.UpstreamKeys = mode switch
     {
         "shared" => HetznerUpstreamKeys.Shared,

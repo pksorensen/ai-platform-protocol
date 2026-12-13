@@ -28,8 +28,9 @@ The models this example puts in the catalogue, with Hetzner's list prices on 202
 
 The chat models are served on Chat Completions, Responses and Messages. Output is capped at 65,536 tokens per
 call, and Hetzner allows 100 requests a minute per model per token. Kolibri returns thinking blocks on Messages.
-A model Hetzner does not serve answers `401` there; the platform never forwards one, because its own grant check
-answers `403 model_not_allowed` first (§9.8).
+A model the platform does not grant is refused with `403 model_not_allowed` before Hetzner is asked. A catalogue
+entry Hetzner does not serve (a misspelt or retired id) is forwarded, Hetzner answers `401`, and the caller gets a
+`502` (§9.8).
 
 ## The three key modes
 
@@ -53,17 +54,21 @@ In every mode:
   go around the platform's grants, limits and metering. Whether a platform may ever hand out an upstream key is an
   open question for Draft 3 and is not implemented.
 - **The platform touches only its own tokens.** It labels every token it mints (`aip-platform`, `aip-upstream`,
-  `aip-mode`, plus `purpose=aipp-example-10` from `Program.cs`) and only ever lists, changes or deletes tokens with
-  its labels. Your own tokens in the same Hetzner project are left alone.
+  `aip-mode`, plus `purpose=aipp-example-10` from `Program.cs`) and only ever changes or deletes tokens with its
+  labels. Your own tokens in the same Hetzner project are left alone.
+- **Flipping the toggle strands nothing.** On the next start with the same `.local/`, the platform deletes the
+  tokens it minted in the earlier mode (and pool members beyond a lowered `PoolSize`). Going back to `shared`, set
+  `Hetzner:CleanUp=true` so the API token is still there to do it.
 
 How the platform maps Hetzner's answers:
 
 | Hetzner says | The caller gets |
 | --- | --- |
-| `429`, the token's cost cap is reached | `429 token_limit_exceeded`, `ai-platform-limit: tokensPerMonth` (§9.7) |
+| `429`, the token's cost cap is reached | `429 token_limit_exceeded`, `ai-platform-limit: tokensPerMonth` (§9.7). The cap's wording is not captured live yet; a pool parks a token only when Hetzner's usage confirms the cap is spent. |
 | `429`, rate limit | a `429` with Hetzner's `Retry-After` |
-| `401` for a model | `502`, never `invalid_credential`: the caller's key was fine |
-| `403 resource_limit_exceeded` when minting | `502` on the request that needed the token |
+| `401 inference error: …` (a model this key may not use) | `502`, never `invalid_credential`: the caller's key was fine. No Hetzner API call, no second request. |
+| `403 resource_limit_exceeded` when minting | `502` on the request that needed the token; the platform asks Hetzner again after a minute, not on every request |
+| any other error | relayed, with the key and Hetzner's model id replaced (the caller's model name instead) |
 
 The settings, in `appsettings.json` or the environment (`Hetzner__UpstreamKeys=pool`):
 
@@ -71,7 +76,8 @@ The settings, in `appsettings.json` or the environment (`Hetzner__UpstreamKeys=p
 | --- | --- | --- |
 | `Hetzner:UpstreamKeys` | `shared` | `shared`, `pool` or `registration` |
 | `Hetzner:PoolSize` | `2` | tokens in the pool |
-| `Hetzner:CostCap` | `1.00` | EUR per month per pool token |
+| `Hetzner:CostCap` | `1.00` | EUR per month per pool token, and per registration token when no `tokensPerMonth` applies |
+| `Hetzner:CleanUp` | `false` | `shared` mode: also ask for `hetzner-api-token`, so tokens of an earlier pool or registration run are deleted |
 | `Hetzner:EurPerMillionTokens` | `0.40` | registration mode: the price that turns `tokensPerMonth` into a cap. 0.40 is GLM-5.3-Flash's output price, an upper bound for that model; set it from the most expensive model you grant. |
 
 ## Running
@@ -122,8 +128,9 @@ mints three tokens at Hetzner.
 - Tokens at the list prices above; a smoke run costs a fraction of a cent.
 - In `pool` and `registration` mode every token can spend up to its cap each month. With n tokens that is at
   least n × 1.00 EUR of exposure, since 1.00 is Hetzner's lowest cap.
-- **Stopping the AppHost does not delete minted tokens.** On the next start the platform adopts its own tokens
-  again (state is under `.local/`). Registration tokens go when their last key is revoked or the registration is
+- **Stopping the AppHost does not delete minted tokens.** On the next start in the same mode the platform adopts
+  its own tokens again (state is under `.local/`); in another mode it deletes them (see above). Deleting `.local/`
+  while in `pool` or `registration` leaves the platform unable to recognise its old tokens: delete those by hand. Registration tokens go when their last key is revoked or the registration is
   suspended. To remove everything, delete the tokens labelled `purpose=aipp-example-10` in the Hetzner Console or
   with the API (`GET https://api.hetzner.com/v1/inference_tokens?label_selector=purpose=aipp-example-10`, then
   `DELETE /v1/inference_tokens/{id}` for each), and delete `.local/`.
