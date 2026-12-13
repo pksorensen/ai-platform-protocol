@@ -33,7 +33,7 @@ func main() {
 
 	// ---- the upstream: the only part that differs between the examples ----
 	ai.WithHetzner(builder.AddParameter("hetzner-key", aspire.AddParameterSecret(true)), func(m aspire.AIModelCatalogBuilder) { // the provider's own model id
-		m.Model("chat-eu", "gpt-oss-120b", "gpt-oss", []string{"DE"}).Default("chat", "chat-eu")
+		m.Model("chat-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", []string{"EU"}).Default("chat", "chat-eu")
 	})
 	// ------------------------------------------------------------------------
 

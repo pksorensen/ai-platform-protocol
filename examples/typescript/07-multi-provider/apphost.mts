@@ -32,7 +32,7 @@ if (process.env["Parameters__scaleway-key"])
     });
 if (process.env["Parameters__hetzner-key"])
     await ai.withHetzner(builder.addParameter("hetzner-key", { secret: true }), async m => {
-        await m.model("oss-de", "gpt-oss-120b", "gpt-oss", ["DE"]);
+        await m.model("glm-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", ["EU"]);
     });
 // ------------------------------------------------------------------------
 

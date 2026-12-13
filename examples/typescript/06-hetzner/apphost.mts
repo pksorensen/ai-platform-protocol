@@ -20,7 +20,7 @@ const ai = builder.addAIGateway("ai").runAsEmulator({
 
 // ---- the upstream: the only part that differs between the examples ----
 await ai.withHetzner(builder.addParameter("hetzner-key", { secret: true }), async m => {   // the provider's own model id
-    await m.model("chat-eu", "gpt-oss-120b", "gpt-oss", ["DE"]).default("chat", "chat-eu");
+    await m.model("chat-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", ["EU"]).default("chat", "chat-eu");
 });
 // ------------------------------------------------------------------------
 

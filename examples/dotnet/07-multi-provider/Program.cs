@@ -23,7 +23,7 @@ if (HasKey("scaleway-key"))
         .Model("llama-fr", "llama-3.3-70b-instruct", "llama-3.3", ["FR"]));
 if (HasKey("hetzner-key"))
     ai.WithHetzner(builder.AddParameter("hetzner-key", secret: true), m => m
-        .Model("oss-de", "gpt-oss-120b", "gpt-oss", ["DE"]));
+        .Model("glm-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", ["EU"]));
 
 bool HasKey(string parameter) => !string.IsNullOrEmpty(builder.Configuration[$"Parameters:{parameter}"]);
 // ------------------------------------------------------------------------

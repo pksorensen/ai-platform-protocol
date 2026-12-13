@@ -46,7 +46,7 @@ func main() {
 	}
 	if os.Getenv("Parameters__hetzner-key") != "" {
 		ai.WithHetzner(builder.AddParameter("hetzner-key", aspire.AddParameterSecret(true)), func(m aspire.AIModelCatalogBuilder) {
-			m.Model("oss-de", "gpt-oss-120b", "gpt-oss", []string{"DE"})
+			m.Model("glm-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", []string{"EU"})
 		})
 	}
 	// ------------------------------------------------------------------------

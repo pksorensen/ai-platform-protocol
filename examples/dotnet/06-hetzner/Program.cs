@@ -14,7 +14,7 @@ var ai = builder.AddAIGateway("ai").RunAsEmulator(o =>
 // ---- the upstream: the only part that differs between the examples ----
 var hetznerKey = builder.AddParameter("hetzner-key", secret: true);
 ai.WithHetzner(hetznerKey, m => m   // the upstream model id as the provider names it; check its model list
-    .Model("chat-eu", "gpt-oss-120b", "gpt-oss", ["DE"])
+    .Model("chat-eu", "zai-org/GLM-5.3-Flash", "glm-5.3-flash", ["EU"])
     .Default("chat", "chat-eu"));
 // ------------------------------------------------------------------------
 
