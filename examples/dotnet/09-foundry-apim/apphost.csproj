@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything shared is in ../Directory.Build.props. This one also needs the kit's Azure publisher. -->
+  <PropertyGroup>
+    <UserSecretsId>aipp-example-09-foundry-apim</UserSecretsId>
+    <!-- The API Management and Foundry hosting integrations are previews in Aspire 17. -->
+    <NoWarn>$(NoWarn);ASPIREAZURE001;ASPIREAZURE002;ASPIREAZURE003;ASPIRECOMPUTE001;ASPIREPIPELINES001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(AgenticsAiKitSource)' != ''">
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.AI.Azure/Aspire.Hosting.AI.Azure.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' != ''">
+    <PackageReference Include="Agentics.Extensions.Aspire.AI.Azure" Version="$(AgenticsAiKitVersion)" />
+  </ItemGroup>
+</Project>

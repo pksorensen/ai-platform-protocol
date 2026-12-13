@@ -22,6 +22,7 @@ the Foundry emulator it routes to, above the block.)
 | [06-hetzner](dotnet/06-hetzner) | Hetzner Inference API (EU) | needs key | needs key | needs key |
 | [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | works | works |
 | [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
+| [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -29,6 +30,11 @@ the Foundry emulator it routes to, above the block.)
   it calls a paid API. Give it a key and it is expected to work the same way; that has not been proven.
 - **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
   TypeScript and Go AppHosts yet.
+
+09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
+it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
+what-if` of the generated Bicep have been run, a deployment has not. Its README has the settings, the costs and a
+teardown script.
 
 08 needs Docker (it runs the proxy and a Postgres for it) and two secrets: `scaleway-key` and `litellm-master`,
 a value of your own that starts with `sk-`. As committed it has only been compiled. A copy of it with the ports
