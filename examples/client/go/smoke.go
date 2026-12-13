@@ -57,6 +57,17 @@ func mark(ok bool) string {
 	return "FAIL"
 }
 
+// Room for a reasoning model to think and still answer; at 40 it spent everything thinking and returned no text.
+const maxTokens = 1024
+
+// empty explains a 200 without text: the usual cause is a reasoning model that spent the whole budget thinking.
+func empty(reason string) string {
+	if reason == "" {
+		reason = "?"
+	}
+	return fmt.Sprintf("200 but no text (stop: %s) — a reasoning model may have spent all %d max_tokens on thinking", reason, maxTokens)
+}
+
 func short(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 70 {
@@ -387,14 +398,16 @@ func run(baseURL, wantedUser string) error {
 		chat, err := send("POST", openai+"/chat/completions", key, obj{
 			"model":      g.role,
 			"messages":   []any{obj{"role": "user", "content": "Say hello to " + g.role + "."}},
-			"max_tokens": 40,
+			"max_tokens": maxTokens,
 		}, nil)
 		if err != nil {
 			return err
 		}
 		text := str(chat.json, "choices", 0, "message", "content")
-		if chat.status == 200 {
-			add("openai chat · "+g.role, text != "" && headersOK(chat), fmt.Sprintf("%q %s", short(text), headerNote(chat)))
+		if chat.status == 200 && text == "" {
+			add("openai chat · "+g.role, false, empty(str(chat.json, "choices", 0, "finish_reason")))
+		} else if chat.status == 200 {
+			add("openai chat · "+g.role, headersOK(chat), fmt.Sprintf("%q %s", short(text), headerNote(chat)))
 		} else {
 			add("openai chat · "+g.role, false, fmt.Sprintf("%d %s", chat.status, short(chat.body)))
 		}
@@ -413,15 +426,26 @@ func run(baseURL, wantedUser string) error {
 	}
 	msg, err := send("POST", anthropic+"/v1/messages", "", obj{
 		"model":      messagesRole,
-		"max_tokens": 40,
+		"max_tokens": maxTokens,
 		"messages":   []any{obj{"role": "user", "content": "Say hello to " + messagesRole + "."}},
 	}, map[string]string{"x-api-key": key, "anthropic-version": "2023-06-01"})
 	if err != nil {
 		return err
 	}
-	text := str(msg.json, "content", 0, "text")
-	if msg.status == 200 {
-		add("anthropic messages · "+messagesRole, text != "" && headersOK(msg), fmt.Sprintf("%q %s", short(text), headerNote(msg)))
+	// content is a list of blocks; a reasoning model puts a "thinking" block first, so take the first "text" block.
+	text := ""
+	if blocks, ok := at(msg.json, "content").([]any); ok {
+		for _, b := range blocks {
+			if str(b, "type") == "text" {
+				text = str(b, "text")
+				break
+			}
+		}
+	}
+	if msg.status == 200 && text == "" {
+		add("anthropic messages · "+messagesRole, false, empty(str(msg.json, "stop_reason")))
+	} else if msg.status == 200 {
+		add("anthropic messages · "+messagesRole, headersOK(msg), fmt.Sprintf("%q %s", short(text), headerNote(msg)))
 	} else {
 		add("anthropic messages · "+messagesRole, false, fmt.Sprintf("%d %s", msg.status, short(msg.body)))
 	}

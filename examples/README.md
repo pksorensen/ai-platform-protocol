@@ -23,7 +23,7 @@ the Foundry emulator it routes to, above the block.)
 | [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | works | works |
 | [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
 | [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
-| [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | run in `shared` mode, see its README | not yet | not yet |
+| [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -33,9 +33,9 @@ the Foundry emulator it routes to, above the block.)
   TypeScript and Go AppHosts yet.
 
 10 needs a kit checkout with the Hetzner options overload (branch `feat/hetzner`). It was run in its `shared` mode
-against Hetzner: the conformance probe passed every MUST it could judge on `chat-eu`, and the smoke client's model
-calls answered `200` but fail its checks, because it asks for 40 tokens, which these reasoning models can spend
-before any text, and reads the first Messages block, which is a thinking block. Its README has the details. Its
+against Hetzner: the conformance probe passed every MUST it could judge on `chat-eu`, and the .NET, TypeScript and
+Go smoke clients passed 11 of 11 (they give reasoning models 1024 output tokens and read the first `text` block on
+Messages; with 40 tokens and the first block they failed on empty text). Its README has the details. Its
 `pool` and `registration` modes mint inference tokens at Hetzner and were not run from the example.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while

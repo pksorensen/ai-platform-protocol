@@ -100,10 +100,10 @@ Another mode: `Hetzner__UpstreamKeys=pool aspire start` (or `registration`), or 
 Ports: the platform on 7778, the dashboard on 7779, OTLP on 7776 and the resource service on 7775 (not the
 `77NN` of the other examples).
 
-The smoke client chats with every granted chat model and leaves `embed-eu` out. Two of its checks do not suit
-these models yet: it asks for 40 output tokens, which GLM and Kolibri can spend entirely on reasoning (the answer
-is then `200` with empty content), and on Messages it reads the first content block, which here is a thinking
-block. See "What was run" below. The smoke client does not print its key;
+The smoke client chats with every granted chat model and leaves `embed-eu` out. GLM and Kolibri reason before
+they answer, so the client asks for up to 1024 output tokens and, on Messages, reads the first `text` block (the
+first block is often `thinking`). A `200` with no text still fails, with a message that names reasoning as the
+likely cause. The smoke client does not print its key;
 to try embeddings by hand, mint a developer key as in §8.8 (or with `pks ai`) and:
 
 ```sh
@@ -143,13 +143,11 @@ On 2026-12-13, in `shared` mode against the real Hetzner API (one existing infer
 `aspire start` and `aspire stop` from the Aspire 17 CLI:
 
 - Discovery answered with the four models in the catalogue, all `EU`.
-- The .NET smoke client as committed: discovery, sign-in, catalogue, grant, key and `GET models` passed; the five
-  model calls answered `200` with the §9.6 headers but failed on empty text, for the two reasons above. A copy
-  with `max_tokens` raised to 600 passed the OpenAI chat calls (`chat`, `chat-eu`, `chat-large-eu`, `chat-de`;
-  in one of three runs one of them still spent all 600 on reasoning). Its Messages call answered a thinking block
-  followed by a text block, `stop_reason: end_turn`, so only the client's reading of it fails.
-- The same copy called `POST /openai/v1/embeddings` with `embed-eu`: `200`, a 1024-dimension vector, `model`
-  echoed as `embed-eu`.
+- The smoke client as first written asked for 40 output tokens and read the first Messages block: the five model
+  calls answered `200` with the §9.6 headers but failed on empty text (all 40 spent on reasoning; a `thinking`
+  block first on Messages). With `max_tokens` 1024 and the first `text` block, the .NET, TypeScript and Go clients
+  each passed **11 of 11** (OpenAI chat on `chat`, `chat-eu`, `chat-large-eu`, `chat-de`, and Messages on `chat`).
+- `POST /openai/v1/embeddings` with `embed-eu`: `200`, a 1024-dimension vector, `model` echoed as `embed-eu`.
 - The conformance probe with `--models chat-eu`: **MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, 0 fail**. The
   n-a rows need `--inspect` (what the upstream received) or a second stage, which a real provider cannot show.
 

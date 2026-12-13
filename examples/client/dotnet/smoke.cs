@@ -18,6 +18,8 @@ using System.Text.Json.Nodes;
 
 var baseUrl = (args.Length > 0 ? args[0] : Environment.GetEnvironmentVariable("AIP_URL") ?? "http://localhost:7701").TrimEnd('/');
 var wantedUser = args.Length > 1 ? args[1] : Environment.GetEnvironmentVariable("AIP_USER");
+// Room for a reasoning model to think and still answer; at 40 it spent everything thinking and returned no text.
+const int MaxTokens = 1024;
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
 var rows = new List<(string Step, bool Ok, string Detail)>();
 void Row(string step, bool ok, string detail) { rows.Add((step, ok, detail)); Console.Error.WriteLine($"{(ok ? "pass" : "FAIL")}  {step}  {detail}"); }
@@ -131,10 +133,14 @@ async Task Run()
         {
             ["model"] = role,
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = $"Say hello to {role}." }),
-            ["max_tokens"] = 40,
+            ["max_tokens"] = MaxTokens,
         });
-        var text = (string?)JsonNode.Parse(chat.Body)?["choices"]?[0]?["message"]?["content"];
-        Row($"openai chat · {role}", chat.Status == 200 && !string.IsNullOrEmpty(text) && Headers(chat, out _), chat.Status == 200 ? $"\"{Short(text)}\" {HeaderNote(chat)}" : $"{chat.Status} {Short(chat.Body)}");
+        var choice = JsonNode.Parse(chat.Body)?["choices"]?[0];
+        var text = (string?)choice?["message"]?["content"];
+        Row($"openai chat · {role}", chat.Status == 200 && !string.IsNullOrEmpty(text) && Headers(chat, out _),
+            chat.Status != 200 ? $"{chat.Status} {Short(chat.Body)}"
+            : string.IsNullOrEmpty(text) ? Empty((string?)choice?["finish_reason"])
+            : $"\"{Short(text)}\" {HeaderNote(chat)}");
     }
 
     var messagesRole = granted.FirstOrDefault(g => g.Protocols.Contains("anthropic.messages"));
@@ -147,7 +153,7 @@ async Task Run()
             Content = new StringContent(new JsonObject
             {
                 ["model"] = messagesRole.Role,
-                ["max_tokens"] = 40,
+                ["max_tokens"] = MaxTokens,
                 ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = $"Say hello to {messagesRole.Role}." }),
             }.ToJsonString(), Encoding.UTF8, "application/json"),
         };
@@ -155,9 +161,13 @@ async Task Run()
         request.Headers.Add("anthropic-version", "2023-06-01");
         var response = await http.SendAsync(request);
         var result = new Result((int)response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers);
-        var text = (string?)JsonNode.Parse(result.Body)?["content"]?[0]?["text"];
+        // content is a list of blocks; a reasoning model puts a "thinking" block first, so take the first "text" block.
+        var message = JsonNode.Parse(result.Body);
+        var text = (string?)(message?["content"] as JsonArray)?.FirstOrDefault(b => (string?)b?["type"] == "text")?["text"];
         Row($"anthropic messages · {messagesRole.Role}", result.Status == 200 && !string.IsNullOrEmpty(text) && Headers(result, out _),
-            result.Status == 200 ? $"\"{Short(text)}\" {HeaderNote(result)}" : $"{result.Status} {Short(result.Body)}");
+            result.Status != 200 ? $"{result.Status} {Short(result.Body)}"
+            : string.IsNullOrEmpty(text) ? Empty((string?)message?["stop_reason"])
+            : $"\"{Short(text)}\" {HeaderNote(result)}");
     }
 
     bool Headers(Result result, out List<string> missing)
@@ -169,6 +179,9 @@ async Task Run()
         ? $"[{geographyHeader}: {result.Header(geographyHeader)}; {project}/{app}/{stage}]"
         : $"[missing §9.6 headers: {string.Join(", ", missing)}]";
 }
+
+// A 200 without text is a failure, and the usual cause is a reasoning model that spent the whole budget thinking.
+static string Empty(string? reason) => $"200 but no text (stop: {reason ?? "?"}) — a reasoning model may have spent all {MaxTokens} max_tokens on thinking";
 
 static string Reasons(JsonNode grant) => grant["reasons"] is JsonArray { Count: > 0 } reasons
     ? "; " + string.Join("; ", reasons.Select(r => (string?)r!["message"])) : "";

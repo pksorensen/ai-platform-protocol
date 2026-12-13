@@ -25,6 +25,11 @@ const short = (s: string | undefined | null) => {
   const t = (s ?? "").replace(/\s+/g, " ");
   return t.length > 70 ? t.slice(0, 70) + "…" : t;
 };
+// Room for a reasoning model to think and still answer; at 40 it spent everything thinking and returned no text.
+const MAX_TOKENS = 1024;
+// A 200 without text is a failure, and the usual cause is a reasoning model that spent the whole budget thinking.
+const empty = (reason: string | undefined) =>
+  `200 but no text (stop: ${reason ?? "?"}) — a reasoning model may have spent all ${MAX_TOKENS} max_tokens on thinking`;
 
 async function send(method: string, url: string, bearer?: string, body?: Json, extra?: Record<string, string>): Promise<Result> {
   const headers: Record<string, string> = { ...extra };
@@ -136,22 +141,24 @@ async function run() {
 
   for (const g of granted.filter(g => g.protocols.includes("openai.chat"))) {
     const chat = await send("POST", `${openai}/chat/completions`, key, {
-      model: g.role, messages: [{ role: "user", content: `Say hello to ${g.role}.` }], max_tokens: 40,
+      model: g.role, messages: [{ role: "user", content: `Say hello to ${g.role}.` }], max_tokens: MAX_TOKENS,
     });
-    const text: string | undefined = chat.json?.choices?.[0]?.message?.content;
+    const choice = chat.json?.choices?.[0];
+    const text: string | undefined = choice?.message?.content;
     row(`openai chat · ${g.role}`, chat.status === 200 && !!text && headersOk(chat),
-      chat.status === 200 ? `"${short(text)}" ${headerNote(chat)}` : `${chat.status} ${short(chat.body)}`);
+      chat.status !== 200 ? `${chat.status} ${short(chat.body)}` : !text ? empty(choice?.finish_reason) : `"${short(text)}" ${headerNote(chat)}`);
   }
 
   const messagesRole = granted.find(g => g.protocols.includes("anthropic.messages"));
   if (!anthropic || !messagesRole) row("anthropic messages", true, "skipped: no granted model speaks anthropic.messages");
   else {
     const r = await send("POST", `${anthropic}/v1/messages`, undefined, {
-      model: messagesRole.role, max_tokens: 40, messages: [{ role: "user", content: `Say hello to ${messagesRole.role}.` }],
+      model: messagesRole.role, max_tokens: MAX_TOKENS, messages: [{ role: "user", content: `Say hello to ${messagesRole.role}.` }],
     }, { "x-api-key": key, "anthropic-version": "2023-06-01" });
-    const text: string | undefined = r.json?.content?.[0]?.text;
+    // content is a list of blocks; a reasoning model puts a "thinking" block first, so take the first "text" block.
+    const text: string | undefined = (r.json?.content ?? []).find((b: Json) => b?.type === "text")?.text;
     row(`anthropic messages · ${messagesRole.role}`, r.status === 200 && !!text && headersOk(r),
-      r.status === 200 ? `"${short(text)}" ${headerNote(r)}` : `${r.status} ${short(r.body)}`);
+      r.status !== 200 ? `${r.status} ${short(r.body)}` : !text ? empty(r.json?.stop_reason) : `"${short(text)}" ${headerNote(r)}`);
   }
 }
 
