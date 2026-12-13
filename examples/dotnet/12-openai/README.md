@@ -37,7 +37,7 @@ The models in the catalogue:
 | Platform model | OpenAI model | Surfaces | Status on 2026-12-13 |
 | --- | --- | --- | --- |
 | `chat-fast` | `gpt-6.1-terra` | Chat Completions, Responses | answered `200` in the kit's live test |
-| `chat` | `gpt-6.2-sol` | Chat Completions, Responses | named on OpenAI's deprecations page as the replacement for `gpt-5`; not called live yet |
+| `chat` | `gpt-6.2-sol` | Chat Completions, Responses | named on OpenAI's deprecations page as the replacement for `gpt-5`; answered `200` to one direct call (model echoed), not part of the probe runs |
 | `embed` | `text-embedding-3-small` | Embeddings | answered `200` in the kit's live test |
 
 `gpt-5-mini` and `gpt-4.1-nano` are retired (OpenAI answers `404 model_not_found`, "has been deprecated"); the
@@ -69,9 +69,13 @@ In every mode:
   it created and recorded, never adopts a project by name, and never touches users, invites, admin keys,
   organisation settings or any other project. The admin key is organisation-wide all the same; where that
   matters, give the platform an organisation of its own.
-- **Flipping between `pool` and `registration` strands nothing.** On the next start with the same `.local/`, the
-  platform deletes the service accounts of the earlier mode. Going back to `shared`, set `OpenAI:CleanUp=true` so
-  the admin key is still there to do it.
+- **Flipping between modes strands nothing, as long as `.local/` survives.** On the next start with the same
+  `.local/`, the platform's first maintenance pass (before the first request is served) deletes the service accounts
+  it recorded for the earlier mode, however new they are, and clears the old keys from its credentials so the new
+  mode mints its own. Only an account it never recorded (a crash between create and save) waits until it is two
+  minutes old; the pass then runs again as soon as it is. Going to `shared`, set `OpenAI:CleanUp=true` so the admin
+  key is still there to do it. Observed live on 2026-12-13: registration → pool → shared within two minutes, each
+  start deleting the previous mode's accounts, the last leaving the project empty.
 
 How the platform maps OpenAI's answers:
 
@@ -148,17 +152,27 @@ cheapest model. `AIP_PROBE_SETTLE` matters in `registration` mode, where a regis
 its key (minting took 2 to 4 seconds in the kit's live test, and the first request on a new key answered `200`
 with no wait for propagation). The probe registers three apps, so in `registration` mode it mints three service
 accounts. `--models` limits the probe's model calls to `chat-fast`, so `chat` (`gpt-6.2-sol`) is not called. The
-Messages rows are not judged (n-a): no model here speaks `anthropic.messages`.
+Messages rows are not judged (n-a): no model here speaks `anthropic.messages`, so discovery does not list it in
+`models.protocols`. That needs the probe from kit commit `25bf0b0` or later; an older probe tests the Anthropic
+surface whenever discovery echoes `inference.anthropic.baseUrl` (which §8.1 requires always) and reports a false
+`D9.3-4` FAIL (`GET {anthropic}/v1/models` → `404`).
+
+Result on 2026-12-13, the same in all three modes: **MUST 20 pass, 0 fail, 12 n-a; SHOULD 5 pass.** The n-a rows
+need `--inspect` (not available against a real upstream), an Anthropic model, two granted models, or a boundary,
+approval policy or second stage this catalogue cannot provoke.
 
 ## Cost
 
 - Tokens at OpenAI's list prices. The probe asks "Say hello." with no output limit, so a reasoning model decides
-  how long it thinks; a probe run on `chat-fast` is a few dozen short calls and is expected to cost well under a
-  dollar, which has not been measured.
+  how long it thinks; a probe run on `chat-fast` is a few dozen short calls. Measured on 2026-12-13: six probe runs
+  plus direct measurement calls came to about $0.004 in OpenAI's costs API (which lags by 15 minutes or more and
+  had not posted all of it), an estimate of well under $0.05 in all. `gpt-6.1-terra`'s implied price was $1 per
+  million input and $5 per million output tokens; `gpt-6.2-sol`'s output $10 per million.
 - Every key the platform mints can spend up to its limit each month: with n keys that is n × `SpendLimitUsd` of
   exposure (n = `PoolSize` in `pool`, the number of live registrations in `registration`). The limits are set
-  through the API; that OpenAI then enforces them is documented, not yet observed live (a one-cent key read back
-  with enforcement `inactive` before it had spent anything).
+  through the API; that OpenAI then enforces them is documented, not yet observed live (a one-cent key stayed `inactive` and kept
+  answering `200` after about $0.0003 of calls; usage posts with a lag of 15 minutes or more, so the limit cannot
+  bite sooner than that).
 - **Stopping the AppHost deletes nothing.** On the next start with the same `.local/` the platform finds its own
   project and service accounts again. Registration keys go when their last `aip_` key is revoked or the
   registration is suspended.
@@ -172,9 +186,17 @@ Messages rows are not judged (n-a): no model here speaks `anthropic.messages`.
 
 ## What was run
 
-Nothing from this example yet: it has been compiled (`dotnet build` against the kit's `feat/openai` branch). The
-kit's own live test (`tests/AIPlatform.Emulator.Tests/OpenAILiveTests.cs`) ran `registration` and then `pool`
-against the real OpenAI API on 2026-12-13, in a throwaway `aipp-test-*` project: minting, the model allow-list, a
-one-cent spend limit, chat, Responses and embeddings answering `200` with the platform's model name echoed, a
-retired model as `502`, suspend and resume, pool minting and rotation, and no key in any answer or log. Its
-service accounts were deleted and its project archived afterwards.
+On 2026-12-13, against the real OpenAI API with `chat-fast` only, in throwaway `aipp-test-*` projects:
+
+- **Run 1 (kit `b1b2029`)**: the probe in `registration`, `pool` (2) and `shared` (a key minted for the run in its
+  own project): MUST 21 pass, 1 fail (`D9.3-4`, the probe false positive above), 10 n-a; SHOULD 5 pass. The mode
+  switches left young service accounts behind until a later start, which led to the flip fix.
+- **Run 2 (kit `25bf0b0`)**: the same three modes in a row on one `.local/`: MUST 20 pass, 0 fail, 12 n-a; SHOULD
+  5 pass in each. `pool` deleted the three registration accounts at start (40 to 60 seconds old), `shared` with
+  `CleanUp=true` deleted the two pool accounts, and the project was empty afterwards.
+
+After each run every key and service account was deleted, the projects were archived, `.local/` (which holds the
+minted keys) was deleted, and the organisation's only other project was unchanged. No `sk-` string and no project
+or organisation id appeared in a probe output, an emulator or CLI log, or the dashboard database. The kit's own live
+test (`tests/AIPlatform.Emulator.Tests/OpenAILiveTests.cs`) covers minting, the model allow-list, a one-cent spend
+limit, Responses and embeddings, a retired model as `502`, suspend and resume, and pool rotation.
