@@ -1,0 +1,150 @@
+# 10 · Hetzner, with the platform holding the keys
+
+The platform in front of Hetzner's Inference API, as in [06](../06-hetzner), but with the question 06 leaves out:
+**how does the platform hold its keys at Hetzner?** One switch, `Hetzner:UpstreamKeys`, chooses between one
+shared token, a pool of tokens the platform mints and rotates, and one token per registration. Whatever the
+switch says, a consumer gets an `aip_` platform key and nothing else (§9.2).
+
+The kit verb is `ai.WithHetzner(key, h => …)` with `h.UpstreamKeys = HetznerUpstreamKeys.Shared | Pool(n) |
+PerRegistration(...)`. Everything above and below the marked block in `Program.cs` is the same as in the other
+examples. Tangkraft and its people are fictional; the models are real.
+
+## What Hetzner offers
+
+One Inference API at `https://inference.hetzner.com/v1`, in Hetzner's own data centres in the EU, with zero data
+retention. It speaks both surfaces the platform serves:
+
+- OpenAI: `GET /models`, `POST /chat/completions`, `/responses`, `/embeddings`;
+- Anthropic: `POST /v1/messages` and `/v1/messages/count_tokens`, with `Authorization: Bearer` only (no `x-api-key`).
+
+The models this example puts in the catalogue, with Hetzner's list prices on 2026-12-13 (EUR per million tokens):
+
+| Platform model | Hetzner model | What it is | Context | Input | Cached input | Output |
+| --- | --- | --- | --- | --- | --- | --- |
+| `chat-eu` (also `chat`) | `zai-org/GLM-5.3-Flash` | chat, code, vision | 1M | 0.10 | 0.025 | 0.40 |
+| `chat-large-eu` | `zai-org/GLM-5.3` | chat, code | 1M | 0.63 | 0.158 | 2.52 |
+| `chat-de` | `Aleph-Alpha/Kolibri-1` | chat in German and English | 262k | 0.07 | 0.018 | 0.28 |
+| `embed-eu` | `BAAI/bge-m3` | embeddings, `POST /openai/v1/embeddings` | 8k | 0.01 | | |
+
+The chat models are served on Chat Completions, Responses and Messages. Output is capped at 65,536 tokens per
+call, and Hetzner allows 100 requests a minute per model per token. Kolibri returns thinking blocks on Messages.
+A model Hetzner does not serve answers `401` there; the platform never forwards one, because its own grant check
+answers `403 model_not_allowed` first (§9.8).
+
+## The three key modes
+
+Hetzner has two kinds of token. An **inference token** (`hit_…`) calls the models and carries a monthly cost cap
+in EUR (1.00 to 20,000.00) that Hetzner enforces. A **Hetzner API token** manages a project, and with it the
+inference tokens: create, list, change the cap, read usage, delete. An account may hold **20 inference tokens**;
+Hetzner support can raise that on request.
+
+| `Hetzner:UpstreamKeys` | At Hetzner | Secrets | Use it when |
+| --- | --- | --- | --- |
+| `shared` (default) | Your one inference token for every request. The platform mints nothing. | `hetzner-key` | You try it out, or the platform's own limits are enough. Everyone shares one rate limit (100 requests a minute per model) and one cost cap. |
+| `pool` | `PoolSize` tokens the platform mints, spreads requests over and rotates. A token that hits its cap or a rate limit is skipped until it may serve again. | `hetzner-key`, `hetzner-api-token` | Many callers: the rate limit grows with the pool, a stolen or leaked token can be rotated away (`POST /api/v1/admin/upstreams/hetzner/rotate`) with no request failing, and the token count stays fixed. |
+| `registration` | One token per registration (1:1). Its cap is the registration's `tokensPerMonth` × `EurPerMillionTokens`, so Hetzner itself stops a registration that overspends. Suspend deletes it, resume mints a new one, revoking the last key deletes it. | `hetzner-key`, `hetzner-api-token` | Hard, per-app cost isolation at Hetzner and usage per registration on Hetzner's bill. Bounded by the 20-token account limit: with the account full, a new registration still gets its `aip_` key, and its requests answer `502` until there is room. |
+
+In every mode:
+
+- **Per-person keys come from the platform.** A developer or an app gets an `aip_` key minted by the platform
+  (§8.8). The platform decides which Hetzner token, if any, a request is sent with.
+- **A Hetzner key never leaves the platform.** It is not in a credential, in discovery, in an error body (one that
+  would quote it is scrubbed), in a response header or in a log line. A Hetzner key in a consumer's hands would
+  go around the platform's grants, limits and metering. Whether a platform may ever hand out an upstream key is an
+  open question for Draft 3 and is not implemented.
+- **The platform touches only its own tokens.** It labels every token it mints (`aip-platform`, `aip-upstream`,
+  `aip-mode`, plus `purpose=aipp-example-10` from `Program.cs`) and only ever lists, changes or deletes tokens with
+  its labels. Your own tokens in the same Hetzner project are left alone.
+
+How the platform maps Hetzner's answers:
+
+| Hetzner says | The caller gets |
+| --- | --- |
+| `429`, the token's cost cap is reached | `429 token_limit_exceeded`, `ai-platform-limit: tokensPerMonth` (§9.7) |
+| `429`, rate limit | a `429` with Hetzner's `Retry-After` |
+| `401` for a model | `502`, never `invalid_credential`: the caller's key was fine |
+| `403 resource_limit_exceeded` when minting | `502` on the request that needed the token |
+
+The settings, in `appsettings.json` or the environment (`Hetzner__UpstreamKeys=pool`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Hetzner:UpstreamKeys` | `shared` | `shared`, `pool` or `registration` |
+| `Hetzner:PoolSize` | `2` | tokens in the pool |
+| `Hetzner:CostCap` | `1.00` | EUR per month per pool token |
+| `Hetzner:EurPerMillionTokens` | `0.40` | registration mode: the price that turns `tokensPerMonth` into a cap. 0.40 is GLM-5.3-Flash's output price, an upper bound for that model; set it from the most expensive model you grant. |
+
+## Running
+
+The options overload `WithHetzner(key, h => …)` is not in a kit release yet: build against a source checkout of
+the kit that has it (branch `feat/hetzner`).
+
+```sh
+export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
+cd examples/dotnet/10-hetzner
+dotnet user-secrets set Parameters:hetzner-key '<inference token>'
+dotnet user-secrets set Parameters:hetzner-api-token '<Hetzner API token, read/write>'   # pool and registration only
+aspire start                                    # shared mode; the platform on http://localhost:7778
+dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7778
+aspire stop
+```
+
+Another mode: `Hetzner__UpstreamKeys=pool aspire start` (or `registration`), or change `appsettings.json`.
+
+Ports: the platform on 7778, the dashboard on 7779, OTLP on 7776 and the resource service on 7775 (not the
+`77NN` of the other examples).
+
+The smoke client chats with every granted chat model and leaves `embed-eu` out. Two of its checks do not suit
+these models yet: it asks for 40 output tokens, which GLM and Kolibri can spend entirely on reasoning (the answer
+is then `200` with empty content), and on Messages it reads the first content block, which here is a thinking
+block. See "What was run" below. The smoke client does not print its key;
+to try embeddings by hand, mint a developer key as in §8.8 (or with `pks ai`) and:
+
+```sh
+curl -s http://localhost:7778/openai/v1/embeddings -H "Authorization: Bearer $AIP_KEY" \
+  -H 'content-type: application/json' -d '{"model":"embed-eu","input":"Tangkraft"}'
+```
+
+## The conformance probe
+
+```sh
+AIP_PROBE_SETTLE=10 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+  http://localhost:7778 --admin-user anders.berg@tangkraft.test --models chat-eu
+```
+
+`--admin-user` is the emulator's demo admin, for the kill-switch row. `--models chat-eu` keeps the run to the
+cheapest model. `AIP_PROBE_SETTLE` matters in `registration` mode, where a registration's first request waits for
+its token (minting takes about half a second). The probe registers three apps, so in `registration` mode it
+mints three tokens at Hetzner.
+
+## Cost
+
+- Tokens at the list prices above; a smoke run costs a fraction of a cent.
+- In `pool` and `registration` mode every token can spend up to its cap each month. With n tokens that is at
+  least n × 1.00 EUR of exposure, since 1.00 is Hetzner's lowest cap.
+- **Stopping the AppHost does not delete minted tokens.** On the next start the platform adopts its own tokens
+  again (state is under `.local/`). Registration tokens go when their last key is revoked or the registration is
+  suspended. To remove everything, delete the tokens labelled `purpose=aipp-example-10` in the Hetzner Console or
+  with the API (`GET https://api.hetzner.com/v1/inference_tokens?label_selector=purpose=aipp-example-10`, then
+  `DELETE /v1/inference_tokens/{id}` for each), and delete `.local/`.
+- `GET /api/v1/admin/upstreams/hetzner/native-usage` (admin) lists the platform's tokens with their month-to-date
+  usage per model, by token id, never by key.
+
+## What was run
+
+On 2026-12-13, in `shared` mode against the real Hetzner API (one existing inference token, nothing minted), with
+`aspire start` and `aspire stop` from the Aspire 17 CLI:
+
+- Discovery answered with the four models in the catalogue, all `EU`.
+- The .NET smoke client as committed: discovery, sign-in, catalogue, grant, key and `GET models` passed; the five
+  model calls answered `200` with the §9.6 headers but failed on empty text, for the two reasons above. A copy
+  with `max_tokens` raised to 600 passed the OpenAI chat calls (`chat`, `chat-eu`, `chat-large-eu`, `chat-de`;
+  in one of three runs one of them still spent all 600 on reasoning). Its Messages call answered a thinking block
+  followed by a text block, `stop_reason: end_turn`, so only the client's reading of it fails.
+- The same copy called `POST /openai/v1/embeddings` with `embed-eu`: `200`, a 1024-dimension vector, `model`
+  echoed as `embed-eu`.
+- The conformance probe with `--models chat-eu`: **MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, 0 fail**. The
+  n-a rows need `--inspect` (what the upstream received) or a second stage, which a real provider cannot show.
+
+`pool` and `registration` were not run from this example. The kit's own live tests ran both against Hetzner
+(minting, all three surfaces, suspend and resume, rotation, revoke) with test tokens deleted afterwards.

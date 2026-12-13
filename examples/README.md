@@ -23,6 +23,7 @@ the Foundry emulator it routes to, above the block.)
 | [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | works | works |
 | [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
 | [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
+| [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | run in `shared` mode, see its README | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -30,6 +31,12 @@ the Foundry emulator it routes to, above the block.)
   it calls a paid API. Give it a key and it is expected to work the same way; that has not been proven.
 - **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
   TypeScript and Go AppHosts yet.
+
+10 needs a kit checkout with the Hetzner options overload (branch `feat/hetzner`). It was run in its `shared` mode
+against Hetzner: the conformance probe passed every MUST it could judge on `chat-eu`, and the smoke client's model
+calls answered `200` but fail its checks, because it asks for 40 tokens, which these reasoning models can spend
+before any text, and reads the first Messages block, which is a thinking block. Its README has the details. Its
+`pool` and `registration` modes mint inference tokens at Hetzner and were not run from the example.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
@@ -199,9 +206,10 @@ aspire start                 # `go run .` does not work: the SDK under .aspire/m
 aspire stop
 ```
 
-Each example's platform listens on `http://localhost:77NN` (NN is the example number) in every
-language, so any client works against any AppHost. Keys for 02, 03, 05, 06 and 08 are Aspire parameters
-marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`): set them as
+Each example's platform listens on `http://localhost:77NN` (NN is the example number; 09 uses 7770 and 10 uses
+7778) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08 and 10 are Aspire parameters
+marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`; 10 also
+`hetzner-api-token` in its `pool` and `registration` modes): set them as
 `Parameters__openai-key` in the environment, with `dotnet user-secrets set Parameters:openai-key …` (.NET
 AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
 to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
