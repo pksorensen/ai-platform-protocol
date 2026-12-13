@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything shared is in ../Directory.Build.props. -->
+  <PropertyGroup>
+    <UserSecretsId>aipp-example-11-anthropic</UserSecretsId>
+  </PropertyGroup>
+</Project>

@@ -24,6 +24,7 @@ the Foundry emulator it routes to, above the block.)
 | [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
 | [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
 | [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
+| [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution off, `chat-fast` only) | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -37,6 +38,12 @@ against Hetzner: the conformance probe passed every MUST it could judge on `chat
 Go smoke clients passed 11 of 11 (they give reasoning models 1024 output tokens and read the first `text` block on
 Messages; with 40 tokens and the first block they failed on empty text). Its README has the details. Its
 `pool` and `registration` modes mint inference tokens at Hetzner and were not run from the example.
+
+11 needs a kit checkout with the Anthropic options overload (branch `feat/anthropic`). It was run in `shared` mode
+with attribution off against the Anthropic API, and the .NET smoke client passed 8 of 8 with `AIP_MODELS=chat-fast`
+(one OpenAI chat call through Anthropic's compatibility endpoint and one Messages call, both on Haiku). The
+Anthropic API cannot create keys, so there is a shared key or a pool of keys made in the Console, and no key per
+registration; a user profile per registration is the separation instead. Its README has the details.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
@@ -131,6 +138,9 @@ do the same thing in the same order with plain HTTP, no SDK:
 4. `GET {openai}/models`, which must list the grant (§9.3);
 5. one chat completion per granted model on the OpenAI path, and one Messages call on the Anthropic path;
 6. on every call, the §9.6 response headers: the served geography and the charged project, app and stage.
+
+`AIP_MODELS=a,b` limits step 5 to those roles (the grant still asks for every model), for an upstream that bills
+per call. A catalogue model called `chat` is asked for once, not twice.
 
 It prints a pass/fail table and exits non-zero on a failure:
 
