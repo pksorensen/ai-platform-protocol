@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything shared is in ../Directory.Build.props. -->
+  <PropertyGroup>
+    <UserSecretsId>aipp-example-12-openai</UserSecretsId>
+  </PropertyGroup>
+</Project>

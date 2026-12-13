@@ -25,6 +25,7 @@ the Foundry emulator it routes to, above the block.)
 | [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
 | [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
 | [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution off, `chat-fast` only) | not yet | not yet |
+| [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | compiled, not run | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -44,6 +45,14 @@ with attribution off against the Anthropic API, and the .NET smoke client passed
 (one OpenAI chat call through Anthropic's compatibility endpoint and one Messages call, both on Haiku). The
 Anthropic API cannot create keys, so there is a shared key or a pool of keys made in the Console, and no key per
 registration; a user profile per registration is the separation instead. Its README has the details.
+
+12 needs a kit checkout with the OpenAI options overload (branch `feat/openai`). OpenAI's Admin API lets the
+platform mint every key it uses: in the default `registration` mode it creates one project (`aipp-test-example-12`)
+with the catalogue as its model allow-list and one service account per registration whose key carries a monthly hard
+spend limit, so the example needs only an admin key (`openai-admin-key`; `shared` mode needs `openai-key` instead).
+It has been compiled, not run: the kit's own live test ran `registration` and `pool` against OpenAI. The smoke
+clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
+for that; the conformance probe sends `max_completion_tokens` and is the way to try it. Its README has the details.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
@@ -216,10 +225,11 @@ aspire start                 # `go run .` does not work: the SDK under .aspire/m
 aspire stop
 ```
 
-Each example's platform listens on `http://localhost:77NN` (NN is the example number; 09 uses 7770 and 10 uses
-7778) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08 and 10 are Aspire parameters
+Each example's platform listens on `http://localhost:77NN` (NN is the example number; 09 uses 7770, 10 uses
+7778, 11 uses 7771 and 12 uses 7776) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08, 10, 11 and 12 are Aspire parameters
 marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`; 10 also
-`hetzner-api-token` in its `pool` and `registration` modes): set them as
+`hetzner-api-token` in its `pool` and `registration` modes; 11 `anthropic-key`; 12 `openai-admin-key` in its `pool` and
+`registration` modes, `openai-key` in `shared`): set them as
 `Parameters__openai-key` in the environment, with `dotnet user-secrets set Parameters:openai-key …` (.NET
 AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
 to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
