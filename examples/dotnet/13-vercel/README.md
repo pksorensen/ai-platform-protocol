@@ -52,14 +52,15 @@ model's providers do not offer. If the catalogue cannot be reached, the platform
 
 ## Free tier and credits
 
-A new AI Gateway account is on the free (hobby) tier with **USD 5 of credits**. The tier is gated by model, not by
-surface. On this example's account on 2026-12-13, 271 of the 534 models were eligible (`?include_availability`),
+The account behind this example is on the free (hobby) tier: `/v1/credits` showed a balance of USD 5 before it was
+used. The tier is gated by model, not by surface. On this account on 2026-12-13, 271 of the 534 models were
+eligible (`?include_availability`),
 and 223 were refused as `plan_restricted`. Calls made directly at the gateway that day:
 
 | Gateway model | Call | Answer |
 | --- | --- | --- |
 | `openai/gpt-5-mini` | Chat Completions (with `max_tokens`), Messages | `200`; about USD 0.0004 for a short reply, most of it reasoning |
-| `mistral/mistral-small` | Chat Completions, Messages | `200`; about USD 0.00001 |
+| `mistral/mistral-small` | Chat Completions, Responses, Messages | `200`; about USD 0.00001 |
 | `mistral/mistral-embed` | Embeddings | `200` |
 | `openai/text-embedding-3-small` | Embeddings | `403` (free tier) |
 | `anthropic/claude-haiku-5.5` | Messages | `403` "Free tier users do not have access to this model" |
@@ -70,8 +71,9 @@ That is why the catalogue here is `chat-fast` → `openai/gpt-5-mini` (also the 
 Responses and Messages; the embedding model on Embeddings.
 
 The free tier also allows **5 requests a minute per model**; over that, Vercel answers `429` with `Retry-After`,
-and the caller gets the platform's `429` with the same `Retry-After`. A smoke run stays under it; the conformance
-probe does not, so expect `429` rows unless you wait between runs or buy credits.
+and the caller gets the platform's `429` with the same `Retry-After`. A smoke run is expected to stay under it (one
+call on `chat-open`, three on `gpt-5-mini` through `chat` and `chat-fast`); the conformance probe is not, so
+expect `429` rows unless you wait between runs or buy credits.
 
 How the platform maps the gateway's answers:
 
@@ -82,7 +84,10 @@ How the platform maps the gateway's answers:
 | `402` (credits spent, or a key's budget reached) | `429 token_limit_exceeded` with a `Retry-After` (§9.7). In a pool, the next key serves. |
 | `429 rate_limit_exceeded` | the platform's `429` with Vercel's `Retry-After`, without the `x-ratelimit-*` headers |
 | `404 model_not_found` | `502` |
-| any other error | relayed, with keys redacted and the platform's model name in place of the gateway id |
+| any other error | relayed, with anything key-shaped redacted, the gateway id replaced by the platform's model name, and the serving provider's name replaced where the same answer names it in its routing block |
+
+The `403`, `401`, `404` and `429` rows are what the kit's live test and direct calls saw on 2026-12-13. The `402`
+rows and pool failover were only seen on the kit's stand-in gateway: a free-tier account cannot produce them.
 
 ## The key modes
 
@@ -112,7 +117,7 @@ The settings, in `appsettings.json` or the environment (`Vercel__UpstreamKeys=po
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `Vercel:UpstreamKeys` | `shared` | `shared` or `pool` |
-| `Vercel:PoolSize` | `2` | pool mode: keys in the pool, `vercel-key` plus `vercel-key-2` … `vercel-key-N` |
+| `Vercel:PoolSize` | `2` | pool mode: keys in the pool, `vercel-key` plus `vercel-key-2` … `vercel-key-N`; at least 2 |
 | `Vercel:Attribution` | `false` | send the registration id as `ai-reporting-user` |
 | `Vercel:UnknownModels` | `error` | `warn`: start even when a model id is not in Vercel's catalogue |
 | `Example:PlatformPort` | `7773` | where the platform listens |
@@ -155,8 +160,8 @@ aspire stop
 Pool mode: `Vercel__UpstreamKeys=pool aspire start`, or change `appsettings.json`.
 
 Ports: the platform on 7773 (`Example__PlatformPort` moves it), the dashboard on 7774, OTLP on 7772 and the
-resource service on 7779. Every port from 7770 to 7779 is used by some example, so 13 overlaps 10, 11 and 12 and
-runs on its own. The dashboard, OTLP and resource-service ports are in `Properties/launchSettings.json`; edit them
+resource service on 7779. Every port from 7770 to 7779 is used by some example, so 13 overlaps 09, 10, 11 and 12
+and runs on its own. The dashboard, OTLP and resource-service ports are in `Properties/launchSettings.json`; edit them
 there to move them.
 
 The smoke client chats with `chat`, `chat-fast` and `chat-open` and sends one Messages call on `chat`, and leaves
@@ -190,7 +195,7 @@ by key.
 
 ## What was run
 
-On 2026-12-13, calls made directly at the gateway with this example's key, not through the platform: the five calls
+On 2026-12-13, calls made directly at the gateway with this example's key, not through the platform: the calls
 in the table under "Free tier and credits", `gpt-4o-mini` and `nova-micro` with an EU pin, and `/v1/credits`.
 
 From this example: `dotnet build` against the kit's `feat/vercel` branch. It has not been started, and the smoke

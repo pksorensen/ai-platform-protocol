@@ -3,7 +3,7 @@
 //        dotnet user-secrets set Parameters:vercel-key-2 ...   (pool mode: one more per pool member, -2, -3, …)
 // Key mode: Vercel:UpstreamKeys = shared (default) | pool, in appsettings.json or as Vercel__UpstreamKeys=pool in
 //   the environment. There is no registration mode: minting AI Gateway keys needs a Vercel account access token.
-// Run: aspire start    Then: AIP_MODELS=chat-fast,chat-open dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7773
+// Run: aspire start    Then: dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7773
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -21,6 +21,7 @@ var ai = builder.AddAIGateway("ai").RunAsEmulator(o =>
 ai.WithDataBoundary("global");   // unpinned gateway models are published as global, outside the default EU boundary
 var vercel = builder.Configuration.GetSection("Vercel");
 var mode = vercel["UpstreamKeys"] ?? "shared";
+var poolSize = vercel.GetValue("PoolSize", 2);
 var vercelKey = builder.AddParameter("vercel-key", secret: true);
 ai.WithVercelAIGateway(vercelKey, (VercelOptions v) =>
 {
@@ -28,8 +29,9 @@ ai.WithVercelAIGateway(vercelKey, (VercelOptions v) =>
     {
         "shared" => VercelUpstreamKeys.Shared,
         // The pool's first key is vercel-key; the others are made by you at Vercel and given as vercel-key-2, -3, …
-        "pool" => VercelUpstreamKeys.Pool([.. Enumerable.Range(2, Math.Max(1, vercel.GetValue("PoolSize", 2) - 1))
-            .Select(i => builder.AddParameter($"vercel-key-{i}", secret: true))]),
+        "pool" => poolSize >= 2
+            ? VercelUpstreamKeys.Pool([.. Enumerable.Range(2, poolSize - 1).Select(i => builder.AddParameter($"vercel-key-{i}", secret: true))])
+            : throw new InvalidOperationException($"Vercel:PoolSize is {poolSize}; a pool needs at least 2 keys (vercel-key, vercel-key-2, …)."),
         "registration" => throw new InvalidOperationException(
             "Vercel:UpstreamKeys is 'registration', which Vercel AI Gateway cannot do here: minting a gateway key per " +
             "registration takes a Vercel account access token (api.vercel.com/v1/api-keys), not an AI Gateway key. Use shared or pool."),
