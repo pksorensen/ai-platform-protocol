@@ -13,8 +13,8 @@ other examples. Tangkraft and its people are fictional; the models are real.
 
 One API at `https://api.openai.com/v1`: Chat Completions, Responses and Embeddings. There is **no Messages API**,
 so the catalogue offers these models on the OpenAI path only, and a Messages client gets nothing here. The models
-are declared `global` (OpenAI says nothing per request about where it processes, unless a project is created with
-data residency), so the example widens the platform's boundary with `WithDataBoundary("global")`.
+are declared `global` (the kit's default for OpenAI; a project created with data residency would be the place to
+narrow that), so the example widens the platform's boundary with `WithDataBoundary("global")`.
 
 What sets OpenAI apart is its **organisation Admin API**, reached with an admin key (`sk-admin-…`):
 
@@ -135,7 +135,8 @@ curl -s http://localhost:7776/openai/v1/embeddings -H "Authorization: Bearer $AI
 
 ## The conformance probe
 
-The probe sends `max_completion_tokens` on the OpenAI path, so it runs here:
+The probe sends no output limit on the OpenAI path (neither `max_tokens` nor `max_completion_tokens`), so OpenAI's
+chat models accept its calls and it runs here:
 
 ```sh
 AIP_PROBE_SETTLE=10 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
@@ -146,11 +147,14 @@ AIP_PROBE_SETTLE=10 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatfor
 cheapest model. `AIP_PROBE_SETTLE` matters in `registration` mode, where a registration's first request waits for
 its key (minting took 2 to 4 seconds in the kit's live test, and the first request on a new key answered `200`
 with no wait for propagation). The probe registers three apps, so in `registration` mode it mints three service
-accounts. No Messages rows can pass: OpenAI has no Messages API.
+accounts. `--models` limits the probe's model calls to `chat-fast`, so `chat` (`gpt-6.2-sol`) is not called. The
+Messages rows are not judged (n-a): no model here speaks `anthropic.messages`.
 
 ## Cost
 
-- Tokens at OpenAI's list prices; a probe run on `chat-fast` costs well under a dollar.
+- Tokens at OpenAI's list prices. The probe asks "Say hello." with no output limit, so a reasoning model decides
+  how long it thinks; a probe run on `chat-fast` is a few dozen short calls and is expected to cost well under a
+  dollar, which has not been measured.
 - Every key the platform mints can spend up to its limit each month: with n keys that is n × `SpendLimitUsd` of
   exposure (n = `PoolSize` in `pool`, the number of live registrations in `registration`). The limits are set
   through the API; that OpenAI then enforces them is documented, not yet observed live (a one-cent key read back

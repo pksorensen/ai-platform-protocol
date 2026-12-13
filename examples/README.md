@@ -52,7 +52,7 @@ with the catalogue as its model allow-list and one service account per registrat
 spend limit, so the example needs only an admin key (`openai-admin-key`; `shared` mode needs `openai-key` instead).
 It has been compiled, not run: the kit's own live test ran `registration` and `pool` against OpenAI. The smoke
 clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
-for that; the conformance probe sends `max_completion_tokens` and is the way to try it. Its README has the details.
+for that; the conformance probe sends no output limit on the OpenAI path and is the way to try it. Its README has the details.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
