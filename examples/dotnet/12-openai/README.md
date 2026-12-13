@@ -70,10 +70,11 @@ In every mode:
   organisation settings or any other project. The admin key is organisation-wide all the same; where that
   matters, give the platform an organisation of its own.
 - **Flipping between modes strands nothing, as long as `.local/` survives.** On the next start with the same
-  `.local/`, the platform's first maintenance pass (before the first request is served) deletes the service accounts
-  it recorded for the earlier mode, however new they are, and clears the old keys from its credentials so the new
-  mode mints its own. Only an account it never recorded (a crash between create and save) waits until it is two
-  minutes old; the pass then runs again as soon as it is. Going to `shared`, set `OpenAI:CleanUp=true` so the admin
+  `.local/`, the platform's first maintenance pass (started at once, beside the first requests) deletes the service
+  accounts it recorded for the earlier mode, however new they are, and clears the old keys from its credentials so
+  the new mode mints its own. Until that pass has run, a credential's old key, still valid at OpenAI, may carry a
+  request; the platform's own grant check covers it as always. Only an account it never recorded (a crash between
+  create and save) waits until it is two minutes old, and goes on the first loop turn after that. Going to `shared`, set `OpenAI:CleanUp=true` so the admin
   key is still there to do it. Observed live on 2026-12-13: registration → pool → shared within two minutes, each
   start deleting the previous mode's accounts, the last leaving the project empty.
 
