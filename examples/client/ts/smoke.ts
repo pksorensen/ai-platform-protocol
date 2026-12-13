@@ -124,7 +124,8 @@ async function run() {
   const grant = await send("PUT", `${api}/projects/${project}/apps/${app}/stages/${stage}`, token, { roles });
   const reasons = (grant.json?.reasons ?? []).map((r: Json) => r.message).join("; ");
   row("grant (PUT …/stages/dev)", grant.json?.status === "active", `status ${grant.json?.status}${reasons ? "; " + reasons : ""}`);
-  const granted = Object.entries(grant.json?.roles ?? {}).map(([role, g]: [string, Json]) => ({ role, model: g.model as string, protocols: g.protocols as string[] }));
+  const granted = Object.entries(grant.json?.roles ?? {}).map(([role, g]: [string, Json]) => ({ role, model: g.model as string, protocols: g.protocols as string[] }))
+    .sort((a, b) => (a.role < b.role ? -1 : a.role > b.role ? 1 : 0));   // by role, ordinal: the same order as the .NET and Go clients
   const minted = await send("POST", `${api}/projects/${project}/apps/${app}/stages/${stage}/credentials`, token, { label: "smoke" });
   const key: string | undefined = minted.json?.key;
   row("developer key (POST …/credentials)", minted.status === 201 && !!key?.startsWith("aip_"), key ? "aip_… (a platform key)" : minted.body);
