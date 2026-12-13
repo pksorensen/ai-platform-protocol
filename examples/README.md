@@ -82,14 +82,20 @@ What the failing rows are:
 
 - **D9.4-4, D9.4-5** (§9.4 SHOULD): under passthrough the response's `model` is the upstream's name, not the
   name the caller sent.
-- **D9.5-1, D9.5-2** (§9.5 MUST): project, app, stage and developer are not sent to an upstream a third party
-  runs. That is a choice of the kit, see [F3](FINDINGS.md).
+- **D9.5-1, D9.5-2** (§9.5; the probe calls it a MUST, the section has no keyword, see [F17](FINDINGS.md)):
+  project, app, stage and developer are not sent to an upstream a third party runs. That is a choice of the
+  kit, see [F3](FINDINGS.md).
 - **D9.7-1, D9.7-3** (§9.7): under passthrough with one shared key the platform's token limit never bit; with a
   key per credential the upstream enforced it, but answered in its own words, without `token_limit_exceeded`
   and without the limit header.
 - **D9.2-4** (§9.2 MUST): with `keys: Caller` the caller's key reaches the upstream, by construction.
 - **D9.1-2** (§9.1 MUST): the proxy's translated Messages path did not serve `count_tokens` for a provider that
   only speaks the OpenAI API.
+
+The full matrix, row by row and with what the probe saw for every failing cell, is in
+[CONFORMANCE-MATRIX.md](CONFORMANCE-MATRIX.md). What it means for the spec is in [FINDINGS.md](FINDINGS.md)
+(F12 to F24) and, as proposed changes with deployment topologies and migration paths, in
+[DRAFT-3-PROPOSALS.md](DRAFT-3-PROPOSALS.md).
 
 Four limits of the table itself. Every row was probed on one harness AppHost (example 07's catalogue plus the
 upstream of the row, model by model), not on the numbered examples: the LiteLLM rows use the verbs of
@@ -200,4 +206,5 @@ for a clean start.
 
 ## Findings
 
-What these examples taught about the spec is in [FINDINGS.md](FINDINGS.md).
+What these examples taught about the spec is in [FINDINGS.md](FINDINGS.md). What we propose to change in
+Draft 3 because of it is in [DRAFT-3-PROPOSALS.md](DRAFT-3-PROPOSALS.md).
