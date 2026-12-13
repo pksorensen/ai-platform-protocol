@@ -290,8 +290,15 @@ func run(baseURL, wantedUser string) error {
 	if r.status != 200 && r.status != 201 {
 		return fmt.Errorf("put app: %d %s", r.status, r.body)
 	}
-	// One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat".
-	roles = append(roles, obj{"name": "chat"})
+	// One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat"
+	// (once: a catalogue may have a model called "chat" itself, and a role listed twice is refused).
+	hasChat := false
+	for _, m := range models {
+		hasChat = hasChat || str(m, "id") == "chat"
+	}
+	if !hasChat {
+		roles = append(roles, obj{"name": "chat"})
+	}
 	grant, err := send("PUT", fmt.Sprintf("%s/projects/%s/apps/%s/stages/%s", api, project, app, stage), token, obj{"roles": roles}, nil)
 	if err != nil {
 		return err
@@ -322,6 +329,24 @@ func run(baseURL, wantedUser string) error {
 		}
 	}
 	sort.Slice(granted, func(i, j int) bool { return granted[i].role < granted[j].role })
+	// AIP_MODELS=chat-fast,chat: call only these granted roles (the grant still asks for every model). Unset: call them all.
+	var onlyModels []string
+	for _, s := range strings.Split(os.Getenv("AIP_MODELS"), ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			onlyModels = append(onlyModels, s)
+		}
+	}
+	called := func(role string) bool {
+		if len(onlyModels) == 0 {
+			return true
+		}
+		for _, m := range onlyModels {
+			if m == role {
+				return true
+			}
+		}
+		return false
+	}
 	speaks := func(g grantedRole, p string) bool {
 		for _, x := range g.protocols {
 			if x == p {
@@ -392,7 +417,7 @@ func run(baseURL, wantedUser string) error {
 	add("GET openai/v1/models = the grant (§9.3)", listed.status == 200 && len(missing) == 0, detail)
 
 	for _, g := range granted {
-		if !speaks(g, "openai.chat") {
+		if !speaks(g, "openai.chat") || !called(g.role) {
 			continue
 		}
 		chat, err := send("POST", openai+"/chat/completions", key, obj{
@@ -415,7 +440,7 @@ func run(baseURL, wantedUser string) error {
 
 	var messagesRole string
 	for _, g := range granted {
-		if speaks(g, "anthropic.messages") {
+		if speaks(g, "anthropic.messages") && called(g.role) {
 			messagesRole = g.role
 			break
 		}

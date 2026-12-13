@@ -16,6 +16,9 @@ type Result = { status: number; body: string; json: Json; headers: Headers };
 
 const baseUrl = (process.argv[2] ?? process.env.AIP_URL ?? "http://localhost:7701").replace(/\/+$/, "");
 const wantedUser = process.argv[3] ?? process.env.AIP_USER;
+// AIP_MODELS=chat-fast,chat: call only these granted roles (the grant still asks for every model). Unset: call them all.
+const onlyModels = (process.env.AIP_MODELS ?? "").split(",").map(s => s.trim()).filter(s => s);
+const called = (role: string) => onlyModels.length === 0 || onlyModels.includes(role);
 const rows: { step: string; ok: boolean; detail: string }[] = [];
 const row = (step: string, ok: boolean, detail: string) => {
   rows.push({ step, ok, detail });
@@ -115,8 +118,9 @@ async function run() {
   if (created.status !== 201 && created.status !== 409) throw new Error(`create project: ${created.status} ${created.body}`);
   const putApp = await send("PUT", `${api}/projects/${project}/apps/${app}`, token, { displayName: "Smoke client" });
   if (putApp.status !== 200 && putApp.status !== 201) throw new Error(`put app: ${putApp.status} ${putApp.body}`);
-  // One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat".
-  const roles = [...models.map(m => ({ name: m.id })), { name: "chat" }];
+  // One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat"
+  // (once: a catalogue may have a model called "chat" itself, and a role listed twice is refused).
+  const roles = [...new Set([...models.map(m => m.id as string), "chat"])].map(name => ({ name }));
   const grant = await send("PUT", `${api}/projects/${project}/apps/${app}/stages/${stage}`, token, { roles });
   const reasons = (grant.json?.reasons ?? []).map((r: Json) => r.message).join("; ");
   row("grant (PUT …/stages/dev)", grant.json?.status === "active", `status ${grant.json?.status}${reasons ? "; " + reasons : ""}`);
@@ -139,7 +143,7 @@ async function run() {
   const missing = granted.map(g => g.role).filter(r => !ids.includes(r));
   row("GET openai/v1/models = the grant (§9.3)", listed.status === 200 && missing.length === 0, ids.join(", ") + (missing.length ? `; missing ${missing.join(", ")}` : ""));
 
-  for (const g of granted.filter(g => g.protocols.includes("openai.chat"))) {
+  for (const g of granted.filter(g => g.protocols.includes("openai.chat") && called(g.role))) {
     const chat = await send("POST", `${openai}/chat/completions`, key, {
       model: g.role, messages: [{ role: "user", content: `Say hello to ${g.role}.` }], max_tokens: MAX_TOKENS,
     });
@@ -149,7 +153,7 @@ async function run() {
       chat.status !== 200 ? `${chat.status} ${short(chat.body)}` : !text ? empty(choice?.finish_reason) : `"${short(text)}" ${headerNote(chat)}`);
   }
 
-  const messagesRole = granted.find(g => g.protocols.includes("anthropic.messages"));
+  const messagesRole = granted.find(g => g.protocols.includes("anthropic.messages") && called(g.role));
   if (!anthropic || !messagesRole) row("anthropic messages", true, "skipped: no granted model speaks anthropic.messages");
   else {
     const r = await send("POST", `${anthropic}/v1/messages`, undefined, {

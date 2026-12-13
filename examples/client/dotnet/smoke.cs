@@ -18,6 +18,9 @@ using System.Text.Json.Nodes;
 
 var baseUrl = (args.Length > 0 ? args[0] : Environment.GetEnvironmentVariable("AIP_URL") ?? "http://localhost:7701").TrimEnd('/');
 var wantedUser = args.Length > 1 ? args[1] : Environment.GetEnvironmentVariable("AIP_USER");
+// AIP_MODELS=chat-fast,chat: call only these granted roles (the grant still asks for every model). Unset: call them all.
+var onlyModels = (Environment.GetEnvironmentVariable("AIP_MODELS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+bool Called(string role) => onlyModels.Count == 0 || onlyModels.Contains(role);
 // Room for a reasoning model to think and still answer; at 40 it spent everything thinking and returned no text.
 const int MaxTokens = 1024;
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
@@ -107,8 +110,9 @@ async Task Run()
     if (created.Status is not (201 or 409)) throw new Exception($"create project: {created.Status} {created.Body}");
     var putApp = await Send(HttpMethod.Put, $"{api}/projects/{project}/apps/{app}", token, new JsonObject { ["displayName"] = "Smoke client" });
     if (putApp.Status is not (200 or 201)) throw new Exception($"put app: {putApp.Status} {putApp.Body}");
-    // One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat".
-    var roles = new JsonArray(models.Select(m => (JsonNode)new JsonObject { ["name"] = (string)m["id"]! }).Append(new JsonObject { ["name"] = "chat" }).ToArray());
+    // One role per catalogue model, so the grant (and GET models) shows every upstream, plus the well-known "chat"
+    // (once: a catalogue may have a model called "chat" itself, and a role listed twice is refused).
+    var roles = new JsonArray(models.Select(m => (string)m["id"]!).Append("chat").Distinct().Select(name => (JsonNode)new JsonObject { ["name"] = name }).ToArray());
     var grant = await Send(HttpMethod.Put, $"{api}/projects/{project}/apps/{app}/stages/{stage}", token, new JsonObject { ["roles"] = roles });
     var grantBody = JsonNode.Parse(grant.Body)!;
     var status = (string?)grantBody["status"];
@@ -127,7 +131,7 @@ async Task Run()
     Row("GET openai/v1/models = the grant (§9.3)", listed.Status == 200 && expected.All(ids.Contains),
         $"{string.Join(", ", ids)}{(expected.All(ids.Contains) ? "" : $"; missing {string.Join(", ", expected.Except(ids))}")}");
 
-    foreach (var (role, model, protocols) in granted.Where(g => g.Protocols.Contains("openai.chat")))
+    foreach (var (role, model, protocols) in granted.Where(g => g.Protocols.Contains("openai.chat") && Called(g.Role)))
     {
         var chat = await Send(HttpMethod.Post, $"{openai}/chat/completions", key, new JsonObject
         {
@@ -143,7 +147,7 @@ async Task Run()
             : $"\"{Short(text)}\" {HeaderNote(chat)}");
     }
 
-    var messagesRole = granted.FirstOrDefault(g => g.Protocols.Contains("anthropic.messages"));
+    var messagesRole = granted.FirstOrDefault(g => g.Protocols.Contains("anthropic.messages") && Called(g.Role));
     if (anthropic is null || messagesRole.Role is null)
         Row("anthropic messages", true, "skipped: no granted model speaks anthropic.messages");
     else
