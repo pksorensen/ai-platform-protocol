@@ -15,12 +15,12 @@ same as in the other examples. Tangkraft and its people are fictional; the model
 | | Hetzner (example 10) | Anthropic (this example) |
 | --- | --- | --- |
 | Surfaces | OpenAI (chat, responses, embeddings) and Messages | Messages natively; `/v1/chat/completions` through Anthropic's OpenAI SDK compatibility endpoint (no `/v1/responses`, no embeddings) |
-| Where it runs | EU, Hetzner's own data centres | not declared per request; the kit declares the models `global` |
+| Where it runs | EU, Hetzner's own data centres | the kit declares the models `global` by default (`a.Geography`); an operator whose workspace has data residency can declare a narrower geography |
 | Can the platform make keys? | yes: a Hetzner API token mints inference tokens with a cost cap | **no**: keys are made in the Console only. The Admin API can rename a key and set it active or inactive, nothing more |
 | Key modes in the kit | `shared`, `pool` (minted), `registration` (one token each) | `shared`, `pool` (keys you made in the Console). No key per registration |
 | Per-registration separation upstream | its own token and cost cap | a **user profile** per registration (attribution), not a key |
 | Limits | per token: a monthly cost cap, 100 requests a minute per model | the organisation's (rate limits per model group, spend limits); a 429 is never retried on another key of the same organisation |
-| Usage and cost | per token, through the API token | through the **Admin API** (`sk-ant-admin…`): usage and cost analytics grouped by key, workspace or user profile; cost in **cents of USD** as decimal strings, up to about **4 hours behind** |
+| Usage and cost | per token, through the API token | through the **Admin API** (`sk-ant-admin…`): usage and cost analytics grouped by key, workspace, user profile or inference geography; cost in **cents of USD** as decimal strings, up to about **4 hours behind** |
 
 ### The two key modes
 
@@ -52,7 +52,8 @@ own, not profiles of an earlier `.local/`.
 `Anthropic:AdminKey=true` asks for `anthropic-admin-key` (`sk-ant-admin…`). The platform uses it server-side only:
 usage and cost reports filtered to its own keys and profiles, the organisation's rate limits, and the status of
 pool keys. It never changes a key except a pool member an admin suspends or resumes. It is not needed for
-`shared`, and it cannot serve requests or make profiles. Spend limits cannot be read or set through it.
+`shared`, and it cannot serve requests or make profiles. In the organisation this example was run in, spend
+limits could not be read or set through it (`organization_type_not_supported`).
 
 In every mode:
 
@@ -125,14 +126,18 @@ Ports: the platform on 7771, the dashboard on 7772, OTLP on 7773 and the resourc
 The conformance probe from the kit, against the cheapest model:
 
 ```sh
-dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- http://localhost:7771 --models chat-fast
+dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+  http://localhost:7771 --admin-user anders.berg@tangkraft.test --models chat-fast
 ```
+
+`--admin-user` is the emulator's demo admin, for the kill-switch row. The probe registers three apps, so with
+attribution on it makes three user profiles.
 
 ### Cost
 
 Every call is billed to the organisation that owns `anthropic-key`, at Anthropic's list price for the model. The
-smoke client with `AIP_MODELS=chat-fast` makes two short Haiku calls; without it, one per granted model, Sonnet
-included. The probe makes many calls and several registrations, so run it with `--models chat-fast`. With
+smoke client with `AIP_MODELS=chat-fast` makes two short Haiku calls; without it, one Haiku call on the OpenAI path
+and one Messages call on `chat` (Sonnet). Opus is called by neither. The probe makes many calls and several registrations, so run it with `--models chat-fast`. With
 attribution on, every registration leaves a user profile in the organisation: delete them afterwards if the
 organisation is not a throwaway one (`GET /v1/user_profiles`, then `DELETE /v1/user_profiles/{id}`, with the
 inference key). The admin key shows what was spent, in cents, but only up to about 4 hours later.

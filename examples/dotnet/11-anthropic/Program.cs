@@ -19,7 +19,7 @@ var ai = builder.AddAIGateway("ai").RunAsEmulator(o =>
 
 // ---- the upstream: the only part that differs between the examples ----
 // Whatever the mode, an Anthropic key never leaves the platform: apps only ever hold aip_ keys (§9.2).
-ai.WithDataBoundary("global");   // the kit declares Anthropic's models global: the API does not say where a request runs
+ai.WithDataBoundary("global");   // the kit declares Anthropic's models global (a.Geography), outside the default EU boundary
 var anthropic = builder.Configuration.GetSection("Anthropic");
 var mode = anthropic["UpstreamKeys"] ?? "shared";
 var anthropicKey = builder.AddParameter("anthropic-key", secret: true);
