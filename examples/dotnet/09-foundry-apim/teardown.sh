@@ -52,7 +52,7 @@ fi
 order=(microsoft.app/containerapps microsoft.app/managedenvironments microsoft.apimanagement/service
        microsoft.cognitiveservices/accounts microsoft.insights/components microsoft.operationalinsights/workspaces
        microsoft.containerregistry/registries microsoft.storage/storageaccounts microsoft.managedidentity/userassignedidentities)
-delete() { [[ -n "$1" ]] && echo "$1" | while read -r id; do echo "delete $id"; az_ resource delete --ids "$id" -o none || echo "  failed: $id" >&2; done; }
+delete() { [[ -z "$1" ]] && return 0; echo "$1" | while read -r id; do echo "delete $id"; az_ resource delete --ids "$id" -o none || echo "  failed: $id" >&2; done; }
 rest="$top"
 for type in "${order[@]}"; do
   batch="$(echo "$rest" | awk -F/ -v t="$type" 'tolower($7"/"$8)==t')"

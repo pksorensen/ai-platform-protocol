@@ -38,8 +38,22 @@ dotnet user-secrets set Azure:ResourceGroup <existing-resource-group>
 dotnet user-secrets set Azure:AllowResourceGroupCreation false
 ```
 
+The same settings as environment variables, if user-secrets are not picked up: `Azure__SubscriptionId`,
+`Azure__Location`, `Azure__ResourceGroup`, `Azure__AllowResourceGroupCreation`.
+
 Rights needed: Owner (or Contributor plus User Access Administrator) on the resource group. Nothing is deployed at
 subscription scope. Sign in with `az login` first; `aspire deploy` uses that sign-in.
+
+The subscription must have these resource providers registered (a subscription-scope action that an Owner of
+only the resource group cannot do): `Microsoft.ApiManagement`, `Microsoft.App`, `Microsoft.CognitiveServices`,
+`Microsoft.ContainerRegistry`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Storage`,
+`Microsoft.ManagedIdentity`. Check with `az provider show -n <namespace> --query registrationState`.
+
+`aspire publish` writes a subscription-scope `main.bicep` that declares the resource group. `aspire deploy` does
+not use it (it deploys each module into the existing group); do not deploy it by hand.
+
+The example builds from a kit checkout only (`AGENTICS_AI_KIT_SOURCE`): the `Agentics.Extensions.Aspire.AI.Azure`
+package is not released, because the API Management and Foundry integrations it builds on are previews.
 
 ## Deploy, try, remove
 
@@ -64,8 +78,10 @@ Remove everything again (dry run first; the resource group stays):
 
 ## Things to know
 
-- **Sign-in is the demo device page**, limited to the two fictional users of the examples. Anyone with the URL
-  can pick one of them, so a deployment is for tests, lives for days, and its token limits are the tier caps.
+- **Sign-in is the demo device page**, limited to one fictional non-admin user (`mikkel.lund@tangkraft.test`).
+  Anyone with the URL can sign in as that user, so a deployment is for tests, lives for days, and its token
+  limits are the tier caps. Add users with `ai.WithUser(...)`; the probe's kill-switch check needs an admin
+  (`--admin-user`) and is skipped without one.
 - **The control plane's own URL** (`https://ai-platform.<env>.<region>.azurecontainerapps.io`) also answers. It
   states the gateway URL as its origin, and no inference passes through it, but it is not hidden.
 - **Bearer keys**: OpenAI SDKs send `Authorization: Bearer <key>`. A deploy step turns on
