@@ -24,13 +24,18 @@ providers**: one AI Gateway key reaches hundreds of models from dozens of model 
 Three things follow from putting a router behind the platform, and the kit's provider handles each:
 
 - **The caller must not steer the gateway.** Vercel takes routing instructions from the request body
-  (`providerOptions.gateway`: fallback models, provider order, request-scoped keys). Measured on 2026-12-13, a
-  fallback list made the gateway serve a model the caller was never granted. The platform removes the caller's
-  gateway options, `user` and `ai-reporting-*` headers before forwarding, and sets its own. So the data plane is
-  always `full`; `passthrough` is refused at start.
+  (`providerOptions.gateway`: fallback models, provider order, request-scoped keys; a top-level `models` fallback
+  list; `provider`) and from headers: measured on 2026-12-13, an `ai-model-id` header wins over the body's `model`,
+  and a fallback list made the gateway serve a model the caller was never granted. The platform removes those body
+  members, `user` and `safety_identifier`, forwards only `anthropic-version`, `anthropic-beta` and `accept` of the
+  caller's headers, and sets its own. A non-streamed answer whose routing names another model than the one asked
+  for is refused with `502`. So the data plane is always `full`; `passthrough` is refused at start.
 - **The answer must not say who served it.** Vercel's answers carry routing metadata (the serving provider, a
-  generation id) and response headers such as `x-vercel-id`. The platform removes them, echoes the platform's model
-  name (§9.4), and redacts anything shaped like a `vck_` key. Usage, including the gateway's `cost`, is relayed.
+  `gen_…` generation id, also as the answer's `id`), billing in `usage` (`cost`, `market_cost`, `gateway_cost`,
+  `is_byok`, …) and response headers (`Server: Vercel`, `X-Matched-Path`, `X-Generation-Id`, `x-vercel-id`, its own
+  CORS). The platform removes the metadata and the billing members (token counts stay), replaces the `gen_` id with
+  its own, relays only `Content-Type`, `Retry-After` and `Cache-Control`, echoes the platform's model name (§9.4),
+  and redacts anything shaped like a `vck_` key. Prices are in the admin report only (§14.1).
 - **Geography is what is enforced, not what is hoped for.** An unpinned gateway model can be served anywhere, so
   the kit publishes it as `global` and this example widens the platform's boundary with
   `WithDataBoundary("global")`. Without that line the platform's default EU boundary denies every registration with
@@ -81,7 +86,7 @@ How the platform maps the gateway's answers:
 | --- | --- |
 | `403 no_providers_available` (a model outside the plan) | `502`: the platform does not serve this model. Never `invalid_credential`; the caller's key was fine. Sent once, not retried. |
 | `401` (a revoked or wrong Vercel key) | `502`, never `invalid_credential`. In a pool, the key is skipped for a while and the next key serves. |
-| `402` (credits spent, or a key's budget reached) | `429 token_limit_exceeded` with a `Retry-After` (§9.7). In a pool, the next key serves. |
+| `402` (credits spent, or a key's budget reached) | `503` (`api_error`) with `Retry-After` (`budgetRetrySeconds`, 5 minutes), and no `token_limit_exceeded`: it is the account's credit, not a registration's limit (§9.7). In a pool, the next key serves. |
 | `429 rate_limit_exceeded` | the platform's `429` with Vercel's `Retry-After`, without the `x-ratelimit-*` headers |
 | `404 model_not_found` | `502` |
 | any other error | relayed, with anything key-shaped redacted, the gateway id replaced by the platform's model name, and the serving provider's name replaced where the same answer names it in its routing block |
@@ -187,10 +192,11 @@ by key.
 
 ## Cost
 
-- The gateway bills in credits at its per-token prices, which it reports per call (`usage.cost`). A smoke run is a
+- The gateway bills in credits at its per-token prices, which it reports per call (`usage.cost`, removed before the
+  answer reaches an app; the admin report shows the credit balance). A smoke run is a
   handful of short calls and costs well under one US cent; most of it is `gpt-5-mini`'s reasoning.
-- On the free tier the exposure is the USD 5 of credits, and the gateway answers `402` (the caller gets `429`) when
-  they are spent. On a paid account, set a budget per key at Vercel; budgets are applied with a delay.
+- On the free tier the exposure is the USD 5 of credits, and the gateway answers `402` when
+  they are spent (the caller gets `503`). On a paid account, set a budget per key at Vercel; budgets are applied with a delay.
 - Stopping the AppHost leaves nothing behind at Vercel: the platform creates no keys there in any mode.
 
 ## What was run
