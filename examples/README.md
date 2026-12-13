@@ -26,6 +26,7 @@ the Foundry emulator it routes to, above the block.)
 | [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
 | [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution off, `chat-fast` only) | not yet | not yet |
 | [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | compiled, not run | not yet | not yet |
+| [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | compiled, not run | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
@@ -53,6 +54,14 @@ spend limit, so the example needs only an admin key (`openai-admin-key`; `shared
 It has been compiled, not run: the kit's own live test ran `registration` and `pool` against OpenAI. The smoke
 clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
 for that; the conformance probe sends no output limit on the OpenAI path and is the way to try it. Its README has the details.
+
+13 needs a kit checkout with the Vercel options overload (branch `feat/vercel`). Vercel holds the relationships with
+the model makers; the platform stays the only issuer of per-person keys, holds one AI Gateway key (`vercel-key`) or a
+pool of them, removes a caller's gateway routing options and the gateway's routing metadata, and checks every model
+against the gateway's public catalogue at start. There is no key per registration: minting AI Gateway keys needs a
+Vercel account access token. Its catalogue is free-tier models (`openai/gpt-5-mini`, `mistral/mistral-small`,
+`mistral/mistral-embed`), which answered `200` when called directly at the gateway; the example has been compiled,
+not run. Its README has the details.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
@@ -226,10 +235,10 @@ aspire stop
 ```
 
 Each example's platform listens on `http://localhost:77NN` (NN is the example number; 09 uses 7770, 10 uses
-7778, 11 uses 7771 and 12 uses 7776) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08, 10, 11 and 12 are Aspire parameters
+7778, 11 uses 7771, 12 uses 7776 and 13 uses 7773) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08, 10, 11, 12 and 13 are Aspire parameters
 marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`; 10 also
 `hetzner-api-token` in its `pool` and `registration` modes; 11 `anthropic-key`; 12 `openai-admin-key` in its `pool` and
-`registration` modes, `openai-key` in `shared`): set them as
+`registration` modes, `openai-key` in `shared`; 13 `vercel-key`, and `vercel-key-2` … in `pool`): set them as
 `Parameters__openai-key` in the environment, with `dotnet user-secrets set Parameters:openai-key …` (.NET
 AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
 to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
