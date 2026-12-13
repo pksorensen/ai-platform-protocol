@@ -21,16 +21,83 @@ the Foundry emulator it routes to, above the block.)
 | [05-scaleway](dotnet/05-scaleway) | Scaleway Generative APIs (EU) | needs key | needs key | needs key |
 | [06-hetzner](dotnet/06-hetzner) | Hetzner Inference API (EU) | needs key | needs key | needs key |
 | [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | works | works |
+| [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
 - **needs key**: compiles (.NET `dotnet build`, TypeScript `tsc`, Go `go vet`) but has not been run, because
   it calls a paid API. Give it a key and it is expected to work the same way; that has not been proven.
-- **not yet**: the Foundry emulator's hosting integration is not exported to TypeScript and Go AppHosts yet.
+- **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
+  TypeScript and Go AppHosts yet.
+
+08 needs Docker (it runs the proxy and a Postgres for it) and two secrets: `scaleway-key` and `litellm-master`,
+a value of your own that starts with `sk-`. As committed it has only been compiled. A copy of it with the ports
+moved and the provider's address pointed at a local stand-in was started with the real proxy image
+(`ghcr.io/berriai/litellm:v1.113.4`, pinned by digest), and the .NET smoke client passed against it (9 checks;
+the Messages call is skipped because the model is chat-only). It has not been run against Scaleway.
 
 07 runs keyless with two fake upstreams (`fake-se`, `fake-de`) that answer differently, so the smoke
 output shows each model reaching its own upstream. Scaleway and Hetzner join the catalogue when their
 key is set (`Parameters__scaleway-key`, `Parameters__hetzner-key`); without one the example never asks.
+
+## Thin platform: the data-plane modes (experimental)
+
+Phase 2 asks how little of the platform has to sit in the request path when an organisation already runs a
+gateway. Two switches per upstream, both .NET only and both on an unreleased branch of the kit
+(`feat/thin-platform-v1`):
+
+- **data plane**: `full` (the platform parses the request, rewrites the model name, meters tokens) or
+  `passthrough` (it checks the key, the grant and the limits from memory and forwards the bytes unparsed);
+- **native keys**: whether the upstream keeps a key of its own for every platform key, created through the
+  upstream's key API with the same model scope and limits (`mirrored`), or even the same value (`caller`).
+
+The kit has a probe for the data-plane requirements of §9 (`tests/AIPlatform.ConformanceProbe`, 32 MUST and
+5 SHOULD rows). The table is what it measured per upstream on 2026-12-13. **No row was run against a real paid
+service**: the provider is a local stand-in everywhere, and in the LiteLLM rows the proxy is the real container
+with a stand-in provider behind it. n-a means the probe could not judge a row in that setup, not that it passed.
+
+| Upstream | Kit verb | Data plane | Keys upstream | MUST pass / fail / n-a | SHOULD pass / fail / n-a | Failing rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scripted model inside the platform | `WithFakeLlm` | full | none | 25 / 0 / 7 | 4 / 0 / 1 | |
+| Stand-in gateway | `WithOpenAICompatible` | full | one shared | 31 / 0 / 1 | 5 / 0 / 0 | |
+| Stand-in gateway | `WithDataPlane(…, Passthrough)` | passthrough | one shared | 29 / 1 / 2 | 2 / 2 / 1 | D9.7-1; D9.4-4, D9.4-5 |
+| Stand-in gateway | `WithNativeKeys(…, "fake-gateway")` | passthrough | mirrored | 30 / 1 / 1 | 2 / 3 / 0 | D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| Stand-in gateway | `WithNativeKeys(…, keys: Caller)` | passthrough | the caller's own | 29 / 2 / 1 | 2 / 3 / 0 | D9.2-4, D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| LiteLLM, run by the AppHost | `AsLiteLlm` | full | mirrored | 22 / 0 / 10 | 5 / 0 / 0 | |
+| LiteLLM, run by the AppHost | `AsLiteLlm`, `DataPlane = Passthrough` | passthrough | mirrored | 21 / 1 / 10 | 2 / 3 / 0 | D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| LiteLLM, Messages translated by the proxy | `AsLiteLlm`, `TranslatedMessages = true` | full | mirrored | 25 / 1 / 6 | 5 / 0 / 0 | D9.1-2 |
+| LiteLLM, Messages translated by the proxy | the same, passthrough | passthrough | mirrored | 24 / 2 / 6 | 2 / 3 / 0 | D9.1-2, D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| LiteLLM, already running with a `model_list` of its own | `WithLiteLlmCatalog` | full | mirrored | 22 / 0 / 10 | 5 / 0 / 0 | |
+| LiteLLM, already running, Messages translated | `WithLiteLlmCatalog`, `TranslatedMessages = true` | passthrough | mirrored | 24 / 2 / 6 | 2 / 3 / 0 | D9.1-2, D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| OpenAI (stand-in) | `WithOpenAI` | full | one shared | 23 / 2 / 7 | 5 / 0 / 0 | D9.5-1, D9.5-2 |
+| OpenAI (stand-in, with its Admin API) | `WithOpenAIProjects` | full | a project and key per registration | 23 / 2 / 7 | 5 / 0 / 0 | D9.5-1, D9.5-2 |
+| OpenAI (stand-in, with its Admin API) | `WithOpenAIProjects` | passthrough | a project and key per registration | 22 / 3 / 7 | 2 / 3 / 0 | D9.5-1, D9.5-2, D9.7-1; D9.4-4, D9.4-5, D9.7-3 |
+| Hosted routing gateway (stand-in) | `WithVercelAIGateway` | full | one shared | 28 / 2 / 2 | 5 / 0 / 0 | D9.5-1, D9.5-2 |
+| Hosted routing gateway (stand-in) | `WithVercelAIGateway` | passthrough | one shared | 26 / 3 / 3 | 2 / 2 / 1 | D9.5-1, D9.5-2, D9.7-1; D9.4-4, D9.4-5 |
+| Anthropic Messages API (stand-in) | `WithAnthropic` | full | one shared | 21 / 2 / 9 | 2 / 0 / 3 | D9.5-1, D9.5-2 |
+| Anthropic Messages API (stand-in) | `WithAnthropic` | passthrough | one shared | 19 / 3 / 10 | 1 / 0 / 4 | D9.5-1, D9.5-2, D9.7-1 |
+| Azure API Management in front of Foundry | `WithAzureApiManagement` | the gateway is the origin | a subscription per platform key | not run | not run | |
+
+What the failing rows are:
+
+- **D9.4-4, D9.4-5** (§9.4 SHOULD): under passthrough the response's `model` is the upstream's name, not the
+  name the caller sent.
+- **D9.5-1, D9.5-2** (§9.5 MUST): project, app, stage and developer are not sent to an upstream a third party
+  runs. That is a choice of the kit, see [F3](FINDINGS.md).
+- **D9.7-1, D9.7-3** (§9.7): under passthrough with one shared key the platform's token limit never bit; with a
+  key per credential the upstream enforced it, but answered in its own words, without `token_limit_exceeded`
+  and without the limit header.
+- **D9.2-4** (§9.2 MUST): with `keys: Caller` the caller's key reaches the upstream, by construction.
+- **D9.1-2** (§9.1 MUST): the proxy's translated Messages path did not serve `count_tokens` for a provider that
+  only speaks the OpenAI API.
+
+Four limits of the table itself. Every row was probed on one harness AppHost (example 07's catalogue plus the
+upstream of the row, model by model), not on the numbered examples: the LiteLLM rows use the verbs of
+[08-litellm](dotnet/08-litellm) but are not a run of it. The stand-in rows for the hosted gateway and the OpenAI shared key were run
+through `WithOpenAICompatible` at a local address, because the named verbs hard-code the real host. In the
+LiteLLM rows the provider is two hops from the platform and the probe's marker did not cross the proxy, so
+D9.1-3, D9.2-4 and D9.5-1 to D9.5-3 are n-a there. And the Azure API Management row is a design with policy
+files and unit tests against a stand-in for Resource Manager; nothing was loaded into an API Management instance.
 
 ## The smoke clients
 
@@ -77,8 +144,8 @@ AppHosts (the Go smoke client needs only 1.22).
 
 The examples use the Agentics hosting kit (`Agentics.Extensions.Aspire.AI`). The model-source verbs they
 call (`WithFakeLlm`, `WithOpenAI`, `WithVercelAIGateway`, `WithScaleway`, `WithHetzner`,
-`WithOpenAICompatible`, `WithDataBoundary`) and the TypeScript/Go exports are **not in a published release
-yet**, so for now the examples run against a source checkout of the kit:
+`WithOpenAICompatible`, `WithDataBoundary`, and for 08 `AsLiteLlm`) and the TypeScript/Go exports are **not in a
+published release yet**, so for now the examples run against a source checkout of the kit:
 
 ```sh
 export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all: the emulator from source
@@ -121,8 +188,8 @@ aspire stop
 ```
 
 Each example's platform listens on `http://localhost:77NN` (NN is the example number) in every
-language, so any client works against any AppHost. Keys for 02, 03, 05 and 06 are Aspire parameters
-marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`): set them as
+language, so any client works against any AppHost. Keys for 02, 03, 05, 06 and 08 are Aspire parameters
+marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`): set them as
 `Parameters__openai-key` in the environment, with `dotnet user-secrets set Parameters:openai-key …` (.NET
 AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
 to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
