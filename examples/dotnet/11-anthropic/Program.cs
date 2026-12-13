@@ -37,6 +37,10 @@ ai.WithAnthropic(anthropicKey, a =>
     // One Anthropic user profile per registration, sent as anthropic-user-profile-id, so a safety action lands on
     // that registration and not on the whole organisation. Needs a key with the developer role or higher.
     a.Attribution = anthropic.GetValue("Attribution", true);
+    // How those profiles are marked: reference_id starts with ReferencePrefix (default aipreg_), metadata aip-platform
+    // is Instance (default derived from the platform's secret). Set them when the organisation names test profiles.
+    a.ReferencePrefix = anthropic["ReferencePrefix"];
+    a.Instance = anthropic["Instance"];
     // Read-only use: usage and cost (filtered to the platform's own keys and profiles), rate limits, pool key status.
     a.AdminKey = anthropic.GetValue("AdminKey", false) ? builder.AddParameter("anthropic-admin-key", secret: true) : null;
     a.Models(m => m

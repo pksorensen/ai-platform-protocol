@@ -99,6 +99,8 @@ In `appsettings.json` or the environment (`Anthropic__UpstreamKeys=pool`):
 | `Anthropic:PoolSize` | `1` | pool only: how many further keys, read from `anthropic-key-1` … `anthropic-key-N` |
 | `Anthropic:Attribution` | `true` | a user profile per registration |
 | `Anthropic:AdminKey` | `false` | also ask for `anthropic-admin-key`, for usage, cost, rate limits and pool key status |
+| `Anthropic:ReferencePrefix` | `aipreg_` | the start of each user profile's `reference_id` (the rest is an opaque hash) |
+| `Anthropic:Instance` | derived | the `aip-platform` metadata value that marks this platform's user profiles |
 
 A secret is asked for only by the setting that uses it.
 
@@ -144,18 +146,24 @@ inference key). The admin key shows what was spent, in cents, but only up to abo
 
 ## What was run
 
-On 2026-12-13, in `shared` mode with **attribution off** (`Anthropic__Attribution=false`), against the real
-Anthropic API, with `aspire start` and `aspire stop` from the Aspire 17 CLI and no admin key:
+On 2026-12-13, against the real Anthropic API, with `aspire start` and `aspire stop` from the Aspire 17 CLI, no admin
+key, and the kit's conformance probe (`AIP_PROBE_SETTLE=10 … --admin-user anders.berg@tangkraft.test --models chat-fast`):
 
-- Discovery answered `ai-platform/1` with the OpenAI and Anthropic surfaces; the catalogue listed `chat-fast`,
-  `chat` and `chat-large`, all `global`.
-- The first smoke run was denied its grant: the platform's data boundary was `EU` and the models are `global`.
-  `Program.cs` now widens the boundary with `ai.WithDataBoundary("global")`, as 03 does.
-- `AIP_MODELS=chat-fast` with the .NET smoke client: **8 of 8 passed**: OpenAI chat on `chat-fast` (through the
-  compatibility endpoint) and Messages on `chat-fast`, both with the §9.6 headers (`ai-platform-geography: global`).
-- The organisation had no user profiles before the run and none after it.
+| Mode | Settings | MUST | SHOULD |
+| --- | --- | --- | --- |
+| shared, attribution on | `Anthropic__ReferencePrefix=aipp-test- Anthropic__Instance=aipp-test-live` | 26 pass, 0 fail, 6 n-a | 5 pass |
+| shared, attribution off | `Anthropic__Attribution=false` | 26 pass, 0 fail, 6 n-a | 5 pass |
+| pool of one key | `Anthropic__UpstreamKeys=pool`, `anthropic-key-1` = the same key, attribution on | 26 pass, 0 fail, 6 n-a | 5 pass |
 
-Attribution was off because the profile's reference is fixed by the kit (`aipreg_…`) and the run was made in an
-organisation with other applications in it. The kit's own live tests ran attribution on and required (one profile
-per registration, then deleted) and the pool (suspend and resume of one key). `pool`, attribution and the
-conformance probe were not run from this example; the TypeScript and Go clients were type-checked, not run.
+- The six n-a rows need `--inspect` (what the upstream received) or an approval policy and a second stage; a real
+  Anthropic cannot show what it received. The kit's offline tests cover them against a fake.
+- The first probe run failed D9.1-2: the probe sent `max_tokens` and `stream` to `count_tokens`, which Anthropic
+  refuses with 400 (the platform relayed that correctly). Fixed in the probe.
+- With attribution on, the smoke client and the probe's three registrations made one user profile each
+  (`reference_id` `aipp-test-…`); a second probe run reused them. With attribution off none were made.
+- In the pool, the same key given twice counts once: the platform's pool view shows one member, `key-1`, in
+  rotation. Spreading over several keys, skipping a deactivated key and rotation were not testable with one key.
+- `chat` (Sonnet) and `chat-large` (Opus) were each called once on Messages: both answered with the role as `model`.
+- The smoke client passed 8 of 8 with `AIP_MODELS=chat-fast`.
+- No `sk-ant-` string and no part of the key appeared in the probe output or in the emulator's logs. The profiles were
+  deleted afterwards.
