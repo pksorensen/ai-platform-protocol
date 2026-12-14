@@ -159,7 +159,6 @@ account it allows 5 requests a minute per model; `Vercel:EmulatorPaidPlan=true` 
 probe needs to pass every row.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/13-vercel
 Vercel__Emulated=true aspire start              # shared mode, free tier; the platform on 7773, the emulator on 7775
 dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7773
@@ -169,20 +168,21 @@ aspire stop
 `Vercel__Emulated=true Vercel__EmulatorPaidPlan=true Vercel__UpstreamKeys=pool aspire start` tries the pool without
 the rate limit.
 
-The emulator and its hosting package (`Agentics.Extensions.Aspire.VercelAIGateway`) are in the kit's branch `feat/ai-upstreams` and not in a
-release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
-`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
-instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
-as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+The emulator and its hosting package (`Agentics.Extensions.Aspire.VercelAIGateway`) are in kit release 0.4.0, which
+`../Directory.Build.props` uses by default: a plain `aspire start` takes the packages from NuGet and runs the
+platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and
+`ghcr.io/pksorensen/vercel-ai-gateway-emulator:0.4.0`). To build against a source checkout of the kit instead, set
+`AGENTICS_AI_KIT_SOURCE` to it before `aspire start`; the emulators then run from that source too.
+The conformance probe is not in a package: it runs from a kit checkout
+(`<kit checkout>/tests/AIPlatform.ConformanceProbe`). Setting `AGENTICS_AI_KIT_SOURCE` to that checkout only for
+the probe would also switch the example's build to it, so give the probe the path directly.
 
 ## Running against Vercel
 
-The options overload `WithVercelAIGateway(key, (VercelOptions v) => …)` is not in a kit release yet: build against
-a source checkout of the kit that has it (branch `feat/ai-upstreams`,
-which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/vercel`).
+The options overload `WithVercelAIGateway(key, (VercelOptions v) => …)` is in kit release 0.4.0, so this builds from NuGet like the run without
+keys. The live run under "What was run" was from a source checkout of the kit (branch `feat/vercel`), before the release.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/13-vercel
 dotnet user-secrets set Parameters:vercel-key '<AI Gateway key>'
 dotnet user-secrets set Parameters:vercel-key-2 '<a second AI Gateway key>'   # pool mode only
@@ -211,7 +211,7 @@ curl -s http://localhost:7773/openai/v1/embeddings -H "Authorization: Bearer $AI
 The conformance probe, with the free tier's rate limit in mind (see above):
 
 ```sh
-AIP_PROBE_SETTLE=10 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+AIP_PROBE_SETTLE=10 dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- \
   http://localhost:7773 --admin-user anders.berg@tangkraft.test --models chat-open
 ```
 
@@ -249,7 +249,7 @@ or `x-vercel-id` in any answer.
 
 ### Emulated
 
-On 2026-12-14, emulated (`Vercel__Emulated=true`) against the kit's `feat/ai-upstreams` branch, one setting at a
+On 2026-12-14, emulated (`Vercel__Emulated=true`) from a source checkout of the kit before its release (branch `feat/ai-upstreams`, since released as 0.4.0), one setting at a
 time:
 
 | Mode | .NET smoke client | Conformance probe, `--models chat-fast` | At the emulator |
@@ -261,3 +261,9 @@ time:
 With the limit on, the failing rows are the same four as in the live run above (D9.7-1, D9.7-3, D9.8-4, D9.8-5),
 with the same cause, and every other row matches it. With the limit off those four pass. The process listening
 on 7775 was the AI Gateway emulator in each run.
+
+From the release, on 2026-12-14: `Vercel__Emulated=true Vercel__EmulatorPaidPlan=true aspire start` with `AGENTICS_AI_KIT_SOURCE` unset, so the
+kit came from NuGet (`Agentics.Extensions.Aspire.*` 0.4.0) and the emulators from their published images
+(`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and `ghcr.io/pksorensen/vercel-ai-gateway-emulator:0.4.0`, checked with `docker ps`), in
+`shared`, `EmulatorPaidPlan=true` mode only: .NET smoke client 10 of 10; conformance probe (`--models chat-fast`, `AIP_PROBE_SETTLE=2`) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row
+the same as the source-checkout run of that mode. The platform read the catalogue at start from the emulator, not from Vercel.

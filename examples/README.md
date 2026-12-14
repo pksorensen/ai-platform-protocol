@@ -33,22 +33,24 @@ the Foundry emulator it routes to, above the block.)
 - **needs key**: compiles (.NET `dotnet build`, TypeScript `tsc`, Go `go vet`) but has not been run, because
   it calls a paid API. Give it a key and it is expected to work the same way; that has not been proven.
 - **Emulated (no key)**: the example has a switch that puts the kit's emulator of its upstream behind the
-  platform, so it runs with no account and no secret. 10–13 were run that way on 2026-12-14 against the kit's
-  `feat/ai-upstreams` branch with the .NET smoke client (not the TypeScript and Go ones) and the conformance probe,
-  with the same probe result row by row as their live runs where one exists ([CONFORMANCE-MATRIX.md](CONFORMANCE-MATRIX.md#examples-1013-live-and-emulated)). Each README's
+  platform, so it runs with no account and no secret. 10–13 were run that way on 2026-12-14 from a source
+  checkout of the kit before its release (branch `feat/ai-upstreams`), with the .NET smoke client (not the
+  TypeScript and Go ones) and the conformance probe, and again the same day from kit release 0.4.0 (NuGet packages,
+  emulators from their `ghcr.io/pksorensen/*-emulator:0.4.0` images) in each example's default key mode (13 with its paid plan). Both runs gave
+  the same probe result row by row, and the same as their live runs where one exists ([CONFORMANCE-MATRIX.md](CONFORMANCE-MATRIX.md#examples-1013-live-and-emulated)). Each README's
   "Run without keys" is the first way to start it.
 - **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
   TypeScript and Go AppHosts yet.
 
-10 needs a kit checkout with the Hetzner options overload and the Hetzner emulator (branch `feat/ai-upstreams`; the
-live run below was on `feat/hetzner`). It was run in its `shared` mode
+10 uses the Hetzner options overload and the Hetzner emulator from kit release 0.4.0 (the live run below was
+from a source checkout, on `feat/hetzner`). It was run in its `shared` mode
 against Hetzner: the conformance probe passed every MUST it could judge on `chat-eu`, and the .NET, TypeScript and
 Go smoke clients passed 11 of 11 (they give reasoning models 1024 output tokens and read the first `text` block on
 Messages; with 40 tokens and the first block they failed on empty text). Its README has the details. Its
 `pool` and `registration` modes mint inference tokens at Hetzner and were not run from the example.
 
-11 needs a kit checkout with the Anthropic options overload and the Anthropic emulator (branch `feat/ai-upstreams`; the
-live run below was on `feat/anthropic`). It was run in `shared` mode
+11 uses the Anthropic options overload and the Anthropic emulator from kit release 0.4.0 (the live run below was
+from a source checkout, on `feat/anthropic`). It was run in `shared` mode
 with attribution on against the Anthropic API, and the .NET, TypeScript and Go smoke clients each passed 8 of 8 with
 `AIP_MODELS=chat-fast` (one OpenAI chat call through Anthropic's compatibility endpoint and one Messages call, both
 on Haiku). The conformance probe passed 26 MUSTs with 0 fails in shared mode with attribution on and off and in a
@@ -56,8 +58,8 @@ pool of one key. The
 Anthropic API cannot create keys, so there is a shared key or a pool of keys made in the Console, and no key per
 registration; a user profile per registration is the separation instead. Its README has the details.
 
-12 needs a kit checkout with the OpenAI options overload and the OpenAI emulator (branch `feat/ai-upstreams`; the
-live run below was on `feat/openai`). OpenAI's Admin API lets the
+12 uses the OpenAI options overload and the OpenAI emulator from kit release 0.4.0 (the live run below was
+from a source checkout, on `feat/openai`). OpenAI's Admin API lets the
 platform mint every key it uses: in the default `registration` mode it creates one project (`aipp-test-example-12`)
 with the catalogue as its model allow-list and one service account per registration whose key carries a monthly hard
 spend limit, so the example needs only an admin key (`openai-admin-key`; `shared` mode needs `openai-key` instead).
@@ -66,8 +68,8 @@ On 2026-12-13 the conformance probe ran against OpenAI in `registration`, `pool`
 clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
 for that; the conformance probe sends no output limit on the OpenAI path and is the way to try it. Its README has the details.
 
-13 needs a kit checkout with the Vercel options overload and the Vercel emulator (branch `feat/ai-upstreams`; the
-live run below was on `feat/vercel`). Vercel holds the relationships with
+13 uses the Vercel options overload and the Vercel emulator from kit release 0.4.0 (the live run below was
+from a source checkout, on `feat/vercel`). Vercel holds the relationships with
 the model makers; the platform stays the only issuer of per-person keys, holds one AI Gateway key (`vercel-key`) or a
 pool of them, removes a caller's gateway routing options and the gateway's routing metadata, and checks every model
 against the gateway's public catalogue at start. There is no key per registration: minting AI Gateway keys needs a
@@ -204,24 +206,29 @@ AppHosts (the Go smoke client needs only 1.22).
 
 The examples use the Agentics hosting kit (`Agentics.Extensions.Aspire.AI`). The model-source verbs they
 call (`WithFakeLlm`, `WithOpenAI`, `WithVercelAIGateway`, `WithScaleway`, `WithHetzner`,
-`WithOpenAICompatible`, `WithDataBoundary`, and for 08 `AsLiteLlm`) and the TypeScript/Go exports are **not in a
-published release yet**, so for now the examples run against a source checkout of the kit:
+`WithOpenAICompatible`, `WithDataBoundary`, and for 08 `AsLiteLlm`), the upstream packages 10–13 use
+(`Agentics.Extensions.Aspire.Hetzner`, `.Anthropic`, `.OpenAIOrganization`, `.VercelAIGateway`) and their
+emulators are in kit release **0.4.0**. `dotnet/Directory.Build.props` defaults to it, so a plain `aspire start`
+takes the packages from NuGet and runs the platform and upstream emulators from their published images
+(`ghcr.io/pksorensen/ai-platform-emulator`, `hetzner-emulator`, `anthropic-emulator`, `openai-emulator`,
+`vercel-ai-gateway-emulator`, each at `0.4.0`). `-p:AgenticsAiKitVersion=<version>` picks another release.
+
+A source checkout of the kit is the alternative, for trying unreleased kit changes:
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all: the emulator from source
+export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all: the emulators from source
 ./use-kit.sh "$AGENTICS_AI_KIT_SOURCE"          # TypeScript and Go: point aspire.config.json at the kit's project
 ```
 
 `aspire.config.json` names its integrations under `packages`, as a NuGet version or a path to a `.csproj`,
 and takes no variables, so `use-kit.sh` rewrites those values: every `Agentics.Extensions.Aspire.<Name>` entry
-becomes the version or the kit's `src/Aspire.Hosting.<Name>/Aspire.Hosting.<Name>.csproj`. The committed value, `0.4.0`, is a
-placeholder for a kit release that does not exist yet; the TypeScript and Go AppHosts have only been run
-against a source checkout. Run `./use-kit.sh --nuget <version>` to go back before committing. Once the kit is
-released, .NET users pass `-p:AgenticsAiKitVersion=<version>` instead: `dotnet/Directory.Build.props` then takes
-`Agentics.Extensions.Aspire.AI` and `.Foundry` plus the four upstream packages 10–13 use (`.Hetzner`,
-`.Anthropic`, `.OpenAIOrganization`, `.VercelAIGateway`) from NuGet, and the platform and upstream emulators run
-from their container images. No such release exists yet: on 2026-12-14 10–13 (and 01) compiled against the kit
-packed locally as `0.4.0-local.1`, but were not run that way, because the emulator images are not published.
+becomes the version or the kit's `src/Aspire.Hosting.<Name>/Aspire.Hosting.<Name>.csproj`. The committed value is
+`0.4.0`, the release; the TypeScript and Go AppHosts have so far only been run against a source checkout. Run
+`./use-kit.sh --nuget 0.4.0` to go back before committing.
+
+The conformance probe is not in a package: run it from a kit checkout
+(`dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- <platform URL> …`), without setting
+`AGENTICS_AI_KIT_SOURCE` for it, which would switch the .NET examples' build to that checkout.
 
 ### .NET
 

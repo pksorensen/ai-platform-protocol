@@ -6,12 +6,13 @@
     WithHetzner put a model source behind it.
 
     Two ways to get the kit:
-      * from a source checkout: set AGENTICS_AI_KIT_SOURCE to its root. The platform emulator then
-        also runs from that source.
-      * from NuGet: set AgenticsAiKitVersion (-p:AgenticsAiKitVersion=x.y.z) to a release that has
-        the multi-upstream verbs and the upstream emulators (Agentics.Extensions.Aspire.Hetzner,
-        .Anthropic, .OpenAIOrganization, .VercelAIGateway). The emulators then run from their
-        container images.
+      * from NuGet (the default): AgenticsAiKitVersion, 0.4.0 unless you pass
+        -p:AgenticsAiKitVersion=x.y.z. 0.4.0 is the first release with the multi-upstream verbs and the
+        upstream emulators (Agentics.Extensions.Aspire.Hetzner, .Anthropic, .OpenAIOrganization,
+        .VercelAIGateway). The platform and upstream emulators then run from their container images
+        (ghcr.io/pksorensen/*-emulator at the package version).
+      * from a source checkout: set AGENTICS_AI_KIT_SOURCE to its root. It wins over the version, and the
+        emulators then also run from that source.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -20,6 +21,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <AspireVersion>17.0.1</AspireVersion>
+    <AgenticsAiKitVersion Condition="'$(AgenticsAiKitVersion)' == ''">0.4.0</AgenticsAiKitVersion>
     <AgenticsAiKitSource Condition="'$(AgenticsAiKitSource)' == '' and '$(AGENTICS_AI_KIT_SOURCE)' != ''">$([MSBuild]::EnsureTrailingSlash('$(AGENTICS_AI_KIT_SOURCE)'))</AgenticsAiKitSource>
   </PropertyGroup>
   <!-- A property, not an inline GetFullPath in the item below: MSBuild evaluates an item's metadata even when its
@@ -57,6 +59,6 @@
   </ItemGroup>
   <Target Name="RequireAgenticsKit" BeforeTargets="ResolveProjectReferences;CollectPackageReferences"
           Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' == ''">
-    <Error Text="These examples need the Agentics hosting kit. Set AGENTICS_AI_KIT_SOURCE to a checkout of it, or pass -p:AgenticsAiKitVersion=&lt;a release with WithFakeLlm&gt;. See examples/README.md." />
+    <Error Text="These examples need the Agentics hosting kit. Set AGENTICS_AI_KIT_SOURCE to a checkout of it, or pass -p:AgenticsAiKitVersion=&lt;a release, 0.4.0 or later&gt;. See examples/README.md." />
   </Target>
 </Project>

@@ -120,7 +120,6 @@ so no parameter asks for a secret. Both switches work as against Anthropic: `poo
 emulator's key and `PoolSize` seeded ones, and attribution makes one user profile per registration at the emulator.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/11-anthropic
 Anthropic__Emulated=true aspire start           # shared mode, attribution on; the platform on 7771, the emulator on 7774
 dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7771
@@ -130,20 +129,21 @@ aspire stop
 `Anthropic__Emulated=true Anthropic__UpstreamKeys=pool Anthropic__PoolSize=2 aspire start` tries the pool. Calls
 cost nothing here, so `AIP_MODELS` is not needed.
 
-The emulator and its hosting package (`Agentics.Extensions.Aspire.Anthropic`) are in the kit's branch `feat/ai-upstreams` and not in a
-release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
-`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
-instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
-as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Anthropic`) are in kit release 0.4.0, which
+`../Directory.Build.props` uses by default: a plain `aspire start` takes the packages from NuGet and runs the
+platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and
+`ghcr.io/pksorensen/anthropic-emulator:0.4.0`). To build against a source checkout of the kit instead, set
+`AGENTICS_AI_KIT_SOURCE` to it before `aspire start`; the emulators then run from that source too.
+The conformance probe is not in a package: it runs from a kit checkout
+(`<kit checkout>/tests/AIPlatform.ConformanceProbe`). Setting `AGENTICS_AI_KIT_SOURCE` to that checkout only for
+the probe would also switch the example's build to it, so give the probe the path directly.
 
 ## Running against Anthropic
 
-The options overload `WithAnthropic(key, a => …)` is not in a kit release yet: build against a source checkout of
-the kit that has it (branch `feat/ai-upstreams`,
-which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/anthropic`).
+The options overload `WithAnthropic(key, a => …)` is in kit release 0.4.0, so this builds from NuGet like the run without
+keys. The live run under "What was run" was from a source checkout of the kit (branch `feat/anthropic`), before the release.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/11-anthropic
 dotnet user-secrets set Parameters:anthropic-key '<API key from the Console, developer role or higher>'
 dotnet user-secrets set Parameters:anthropic-admin-key '<admin key>'     # only with Anthropic:AdminKey=true
@@ -161,7 +161,7 @@ Ports: the platform on 7771, the dashboard on 7772, OTLP on 7773 and the resourc
 The conformance probe from the kit, against the cheapest model:
 
 ```sh
-dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- \
   http://localhost:7771 --admin-user anders.berg@tangkraft.test --models chat-fast
 ```
 
@@ -206,7 +206,7 @@ key, and the kit's conformance probe (`AIP_PROBE_SETTLE=10 … --admin-user ande
 
 ### Emulated
 
-On 2026-12-14, emulated (`Anthropic__Emulated=true`) against the kit's `feat/ai-upstreams` branch, attribution on,
+On 2026-12-14, emulated (`Anthropic__Emulated=true`) from a source checkout of the kit before its release (branch `feat/ai-upstreams`, since released as 0.4.0), attribution on,
 one mode at a time:
 
 | Mode | .NET smoke client | Conformance probe, `--models chat-fast` | At the emulator |
@@ -223,3 +223,9 @@ caller's body field `user_profile_id` is now the platform's own 400 before it re
 on or off and on either data plane. Anthropic's own 400 in the live run above is what a malformed value
 gets; a valid profile id of the organisation would have been accepted and used when no header was present. Result: .NET smoke client 8 of 8;
 probe MUST 26 pass, 0 fail, 6 n-a, SHOULD 5 pass; no `sk-ant-` string in either output.
+
+From the release, on 2026-12-14: `Anthropic__Emulated=true aspire start` with `AGENTICS_AI_KIT_SOURCE` unset, so the
+kit came from NuGet (`Agentics.Extensions.Aspire.*` 0.4.0) and the emulators from their published images
+(`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and `ghcr.io/pksorensen/anthropic-emulator:0.4.0`, checked with `docker ps`), in
+`shared`, attribution on mode only: .NET smoke client 8 of 8; conformance probe (`--models chat-fast`, `AIP_PROBE_SETTLE=2`) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row
+the same as the source-checkout run of that mode. At the emulator: 4 user profiles and one key, as above; no `sk-ant-` string in either output.

@@ -172,22 +172,27 @@ The matrix above is the thin-platform harness against stand-ins. This section is
 themselves, started with `aspire start` from `examples/dotnet/<nn>` and probed with the kit's probe
 (`--admin-user anders.berg@tangkraft.test`, the model in brackets; `AIP_PROBE_SETTLE=10` live, `2` emulated). **Live** is the run against
 the real service recorded in the example's README (2026-12-13/14). **Emulated** is `<Name>__Emulated=true` against
-the kit's upstream emulators on 2026-12-14 (kit branch `feat/ai-upstreams`, 99ffc33), no key and no network call
-outside the machine. Cells are MUST pass / fail / n-a, then SHOULD pass / fail.
+the kit's upstream emulators on 2026-12-14 from a source checkout before the release (kit branch `feat/ai-upstreams`,
+99ffc33, since released as 0.4.0), no key and no network call outside the machine. **Emulated, 0.4.0** repeats it
+the same day from the release: `AGENTICS_AI_KIT_SOURCE` unset, the packages from NuGet (0.4.0) and the platform and
+upstream emulators from `ghcr.io/pksorensen/*-emulator:0.4.0` (seen in `docker ps`), in each example's default key mode
+only (13 with `Vercel__EmulatorPaidPlan=true`). Cells are MUST pass / fail / n-a, then SHOULD pass / fail.
 
-| Example | Mode | Live | Emulated | Emulated rows vs live |
-| --- | --- | --- | --- | --- |
-| 10-hetzner (`chat-eu`) | `shared` | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
-| 10-hetzner | `pool` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live |
-| 10-hetzner | `registration` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live |
-| 11-anthropic (`chat-fast`) | `shared`, attribution on | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
-| 11-anthropic | `pool` (live 1 key, emulated 2) | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
-| 12-openai (`chat-fast`) | `registration` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
-| 12-openai | `pool` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
-| 12-openai | `shared` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
-| 13-vercel (`chat-fast`) | `shared`, free-tier limit | 23 / 3 / 6; 4 / 1 | 23 / 3 / 6; 4 / 1 | identical, the same four rate-limit rows |
-| 13-vercel | `shared`, emulator's paid plan | none (a free-tier account) | 26 / 0 / 6; 5 / 0 | D9.7-1, D9.7-3, D9.8-4, D9.8-5 pass |
-| 13-vercel | `pool`, emulator's paid plan | not run (one key) | 26 / 0 / 6; 5 / 0 | as the line above |
+| Example | Mode | Live | Emulated | Emulated rows vs live | Emulated, 0.4.0 |
+| --- | --- | --- | --- | --- | --- |
+| 10-hetzner (`chat-eu`) | `shared` | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical | 26 / 0 / 6; 5 / 0 |
+| 10-hetzner | `pool` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live | not re-run |
+| 10-hetzner | `registration` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live | not re-run |
+| 11-anthropic (`chat-fast`) | `shared`, attribution on | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical | 26 / 0 / 6; 5 / 0 |
+| 11-anthropic | `pool` (live 1 key, emulated 2) | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical | not re-run |
+| 12-openai (`chat-fast`) | `registration` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical | 20 / 0 / 12; 5 / 0 |
+| 12-openai | `pool` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical | not re-run |
+| 12-openai | `shared` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical | not re-run |
+| 13-vercel (`chat-fast`) | `shared`, free-tier limit | 23 / 3 / 6; 4 / 1 | 23 / 3 / 6; 4 / 1 | identical, the same four rate-limit rows | not re-run |
+| 13-vercel | `shared`, emulator's paid plan | none (a free-tier account) | 26 / 0 / 6; 5 / 0 | D9.7-1, D9.7-3, D9.8-4, D9.8-5 pass | 26 / 0 / 6; 5 / 0 |
+| 13-vercel | `pool`, emulator's paid plan | not run (one key) | 26 / 0 / 6; 5 / 0 | as the line above | not re-run |
+
+The **Emulated, 0.4.0** cells are row by row the same as the source-checkout cells beside them (all 37 rows).
 
 "Identical" is a row-by-row comparison of the emulated probe output with the saved output of the live run (all 37
 rows). 10's `pool` and `registration` are compared with its live `shared` run, the only live run of 10. 12 has six more n-a rows than the others because its catalogue has no

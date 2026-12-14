@@ -52,15 +52,14 @@ only the resource group cannot do): `Microsoft.ApiManagement`, `Microsoft.App`, 
 `aspire publish` writes a subscription-scope `main.bicep` that declares the resource group. `aspire deploy` does
 not use it (it deploys each module into the existing group); do not deploy it by hand.
 
-The example builds from a kit checkout (`AGENTICS_AI_KIT_SOURCE`) or from NuGet (`-p:AgenticsAiKitVersion=x.y.z`):
-the kit's release pipeline packs `Agentics.Extensions.Aspire.AI.Azure` with the other packages from the first
-release after 2026-12-14. It builds on the API Management and Foundry hosting integrations, which are previews in
+The example builds from NuGet by default (`Agentics.Extensions.Aspire.AI.Azure` and the rest of kit release 0.4.0;
+`-p:AgenticsAiKitVersion=x.y.z` picks another release) or from a kit checkout (`AGENTICS_AI_KIT_SOURCE`).
+`Agentics.Extensions.Aspire.AI.Azure` builds on the API Management and Foundry hosting integrations, which are previews in
 Aspire 17, so the package depends on their preview versions.
 
 ## Deploy, try, remove
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 aspire publish -o ./out      # optional: writes the Bicep, deploys nothing
 aspire deploy                # ~10–15 minutes the first time
 ```
@@ -68,7 +67,7 @@ aspire deploy                # ~10–15 minutes the first time
 `aspire deploy` ends with the gateway URL (output `ai-apim` → `gatewayUrl`). The conformance probe against it:
 
 ```sh
-dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- https://<gateway>.azure-api.net
+dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- https://<gateway>.azure-api.net
 ```
 
 Remove everything again (dry run first; the resource group stays):

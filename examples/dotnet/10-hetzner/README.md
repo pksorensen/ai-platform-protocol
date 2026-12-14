@@ -90,7 +90,6 @@ a secret, and the key-mode switch works the same way: in `pool` and `registratio
 and deletes tokens at the emulator, with the same labels.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/10-hetzner
 Hetzner__Emulated=true aspire start             # shared mode; the platform on 7778, the emulator on 7770 and 7771
 dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7778
@@ -100,20 +99,21 @@ aspire stop
 `Hetzner__Emulated=true Hetzner__UpstreamKeys=pool aspire start` (or `registration`) tries another mode. The
 emulator answers every catalogue model with a scripted reply that names the model.
 
-The emulator and its hosting package (`Agentics.Extensions.Aspire.Hetzner`) are in the kit's branch `feat/ai-upstreams` and not in a
-release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
-`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
-instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
-as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Hetzner`) are in kit release 0.4.0, which
+`../Directory.Build.props` uses by default: a plain `aspire start` takes the packages from NuGet and runs the
+platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and
+`ghcr.io/pksorensen/hetzner-emulator:0.4.0`). To build against a source checkout of the kit instead, set
+`AGENTICS_AI_KIT_SOURCE` to it before `aspire start`; the emulators then run from that source too.
+The conformance probe is not in a package: it runs from a kit checkout
+(`<kit checkout>/tests/AIPlatform.ConformanceProbe`). Setting `AGENTICS_AI_KIT_SOURCE` to that checkout only for
+the probe would also switch the example's build to it, so give the probe the path directly.
 
 ## Running against Hetzner
 
-The options overload `WithHetzner(key, h => …)` is not in a kit release yet: build against a source checkout of
-the kit that has it (branch `feat/ai-upstreams`,
-which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/hetzner`).
+The options overload `WithHetzner(key, h => …)` is in kit release 0.4.0, so this builds from NuGet like the run without
+keys. The live run under "What was run" was from a source checkout of the kit (branch `feat/hetzner`), before the release.
 
 ```sh
-export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
 cd examples/dotnet/10-hetzner
 dotnet user-secrets set Parameters:hetzner-key '<inference token>'
 dotnet user-secrets set Parameters:hetzner-api-token '<Hetzner API token, read/write>'   # pool and registration only
@@ -141,7 +141,7 @@ curl -s http://localhost:7778/openai/v1/embeddings -H "Authorization: Bearer $AI
 ## The conformance probe
 
 ```sh
-AIP_PROBE_SETTLE=10 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+AIP_PROBE_SETTLE=10 dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- \
   http://localhost:7778 --admin-user anders.berg@tangkraft.test --models chat-eu
 ```
 
@@ -180,7 +180,7 @@ On 2026-12-13, in `shared` mode against the real Hetzner API (one existing infer
 
 `pool` and `registration` were not run from this example against Hetzner.
 
-On 2026-12-14, emulated (`Hetzner__Emulated=true`) against the kit's `feat/ai-upstreams` branch, one mode at a time:
+On 2026-12-14, emulated (`Hetzner__Emulated=true`) from a source checkout of the kit before its release (branch `feat/ai-upstreams`, since released as 0.4.0), one mode at a time:
 
 | Mode | .NET smoke client | Conformance probe, `--models chat-eu` | At the emulator |
 | --- | --- | --- | --- |
@@ -191,3 +191,9 @@ On 2026-12-14, emulated (`Hetzner__Emulated=true`) against the kit's `feat/ai-up
 Every probe row has the same result as the live `shared` run above. The process listening on 7770 was the Hetzner
 emulator in each run. The kit's own live tests ran both against Hetzner
 (minting, all three surfaces, suspend and resume, rotation, revoke) with test tokens deleted afterwards.
+
+From the release, on 2026-12-14: `Hetzner__Emulated=true aspire start` with `AGENTICS_AI_KIT_SOURCE` unset, so the
+kit came from NuGet (`Agentics.Extensions.Aspire.*` 0.4.0) and the emulators from their published images
+(`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and `ghcr.io/pksorensen/hetzner-emulator:0.4.0`, checked with `docker ps`), in
+`shared` mode only: .NET smoke client 11 of 11; conformance probe (`--models chat-eu`, `AIP_PROBE_SETTLE=2`) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row
+the same as the source-checkout run of that mode. The Hetzner emulator ran as a container on host ports 7770 and 7771; every model reply named it.
