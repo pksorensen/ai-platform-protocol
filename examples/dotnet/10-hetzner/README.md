@@ -99,10 +99,10 @@ aspire stop
 `Hetzner__Emulated=true Hetzner__UpstreamKeys=pool aspire start` (or `registration`) tries another mode. The
 emulator answers every catalogue model with a scripted reply that names the model.
 
-The emulator and its hosting package (`Agentics.Extensions.Aspire.Hetzner`) are in kit release 0.4.0, which
-`../Directory.Build.props` uses by default: a plain `aspire start` takes the packages from NuGet and runs the
-platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and
-`ghcr.io/pksorensen/hetzner-emulator:0.4.0`). To build against a source checkout of the kit instead, set
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Hetzner`) are in kit release 0.4.0 and later;
+`../Directory.Build.props` uses 0.5.0 by default: a plain `aspire start` takes the packages from NuGet and runs the
+platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.5.0` and
+`ghcr.io/pksorensen/hetzner-emulator:0.5.0`). To build against a source checkout of the kit instead, set
 `AGENTICS_AI_KIT_SOURCE` to it before `aspire start`; the emulators then run from that source too.
 The conformance probe is not in a package: it runs from a kit checkout
 (`<kit checkout>/tests/AIPlatform.ConformanceProbe`). Setting `AGENTICS_AI_KIT_SOURCE` to that checkout only for
@@ -197,3 +197,9 @@ kit came from NuGet (`Agentics.Extensions.Aspire.*` 0.4.0) and the emulators fro
 (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and `ghcr.io/pksorensen/hetzner-emulator:0.4.0`, checked with `docker ps`), in
 `shared` mode only: .NET smoke client 11 of 11; conformance probe (`--models chat-eu`, `AIP_PROBE_SETTLE=2`) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row
 the same as the source-checkout run of that mode. The Hetzner emulator ran as a container on host ports 7770 and 7771; every model reply named it.
+
+From kit release 0.5.0, on 2026-12-14, the same way (`Hetzner__Emulated=true aspire start`, `AGENTICS_AI_KIT_SOURCE` unset,
+`Agentics.Extensions.Aspire.*` 0.5.0 from NuGet, `ghcr.io/pksorensen/ai-platform-emulator:0.5.0` and
+`ghcr.io/pksorensen/hetzner-emulator:0.5.0` in `docker ps`), `shared` mode only: .NET smoke client 11 of 11; conformance probe
+(`--models chat-eu`, `AIP_PROBE_SETTLE=2`, the probe unchanged since the 0.4.0 run) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row the same as the 0.4.0
+run. Neither got a `field_not_allowed`: they send none of the members 0.5.0 rules.

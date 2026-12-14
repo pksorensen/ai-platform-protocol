@@ -36,7 +36,8 @@ the Foundry emulator it routes to, above the block.)
   platform, so it runs with no account and no secret. 10–13 were run that way on 2026-12-14 from a source
   checkout of the kit before its release (branch `feat/ai-upstreams`), with the .NET smoke client (not the
   TypeScript and Go ones) and the conformance probe, and again the same day from kit release 0.4.0 (NuGet packages,
-  emulators from their `ghcr.io/pksorensen/*-emulator:0.4.0` images) in each example's default key mode (13 with its paid plan). Both runs gave
+  emulators from their `ghcr.io/pksorensen/*-emulator:0.4.0` images) in each example's default key mode (13 with its paid plan), and once more from
+  kit release 0.5.0 (`:0.5.0` images) in the same modes. All three runs gave
   the same probe result row by row, and the same as their live runs where one exists ([CONFORMANCE-MATRIX.md](CONFORMANCE-MATRIX.md#examples-1013-live-and-emulated)). Each README's
   "Run without keys" is the first way to start it.
 - **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
@@ -71,7 +72,8 @@ for that; the conformance probe sends no output limit on the OpenAI path and is 
 13 uses the Vercel options overload and the Vercel emulator from kit release 0.4.0 (the live run below was
 from a source checkout, on `feat/vercel`). Vercel holds the relationships with
 the model makers; the platform stays the only issuer of per-person keys, holds one AI Gateway key (`vercel-key`) or a
-pool of them, removes a caller's gateway routing options and the gateway's routing metadata, and checks every model
+pool of them, refuses a caller's gateway routing options (`400 field_not_allowed` since kit release 0.5.0; 0.4.0
+removed them), removes the gateway's routing metadata, and checks every model
 against the gateway's public catalogue at start. There is no key per registration: minting AI Gateway keys needs a
 Vercel account access token. Its catalogue is free-tier models (`openai/gpt-5-mini`, `mistral/mistral-small`,
 `mistral/mistral-embed`), which answered `200` when called directly at the gateway. It was run in `shared` mode:
@@ -208,10 +210,13 @@ The examples use the Agentics hosting kit (`Agentics.Extensions.Aspire.AI`). The
 call (`WithFakeLlm`, `WithOpenAI`, `WithVercelAIGateway`, `WithScaleway`, `WithHetzner`,
 `WithOpenAICompatible`, `WithDataBoundary`, and for 08 `AsLiteLlm`), the upstream packages 10–13 use
 (`Agentics.Extensions.Aspire.Hetzner`, `.Anthropic`, `.OpenAIOrganization`, `.VercelAIGateway`) and their
-emulators are in kit release **0.4.0**. `dotnet/Directory.Build.props` defaults to it, so a plain `aspire start`
+emulators are in kit release **0.4.0** and later. Release **0.5.0** adds the request-member rules (a member that
+changes region, retention, price or routing is `400 field_not_allowed`; `user`, `safety_identifier`,
+`metadata.user_id` and `user_profile_id` are removed, on both data planes). `dotnet/Directory.Build.props` defaults
+to 0.5.0, so a plain `aspire start`
 takes the packages from NuGet and runs the platform and upstream emulators from their published images
 (`ghcr.io/pksorensen/ai-platform-emulator`, `hetzner-emulator`, `anthropic-emulator`, `openai-emulator`,
-`vercel-ai-gateway-emulator`, each at `0.4.0`). `-p:AgenticsAiKitVersion=<version>` picks another release.
+`vercel-ai-gateway-emulator`, each at `0.5.0`). `-p:AgenticsAiKitVersion=<version>` picks another release.
 
 A source checkout of the kit is the alternative, for trying unreleased kit changes:
 
@@ -223,8 +228,8 @@ export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all:
 `aspire.config.json` names its integrations under `packages`, as a NuGet version or a path to a `.csproj`,
 and takes no variables, so `use-kit.sh` rewrites those values: every `Agentics.Extensions.Aspire.<Name>` entry
 becomes the version or the kit's `src/Aspire.Hosting.<Name>/Aspire.Hosting.<Name>.csproj`. The committed value is
-`0.4.0`, the release; the TypeScript and Go AppHosts have so far only been run against a source checkout. Run
-`./use-kit.sh --nuget 0.4.0` to go back before committing.
+`0.5.0`, the release; the TypeScript and Go AppHosts have so far only been run against a source checkout. Run
+`./use-kit.sh --nuget 0.5.0` to go back before committing.
 
 The conformance probe is not in a package: run it from a kit checkout
 (`dotnet run --project <kit checkout>/tests/AIPlatform.ConformanceProbe -- <platform URL> …`), without setting

@@ -6,10 +6,10 @@
     WithHetzner put a model source behind it.
 
     Two ways to get the kit:
-      * from NuGet (the default): AgenticsAiKitVersion, 0.4.0 unless you pass
+      * from NuGet (the default): AgenticsAiKitVersion, 0.5.0 unless you pass
         -p:AgenticsAiKitVersion=x.y.z. 0.4.0 is the first release with the multi-upstream verbs and the
         upstream emulators (Agentics.Extensions.Aspire.Hetzner, .Anthropic, .OpenAIOrganization,
-        .VercelAIGateway). The platform and upstream emulators then run from their container images
+        .VercelAIGateway); 0.5.0 adds the request-member rules (field_not_allowed, attribution members removed). The platform and upstream emulators then run from their container images
         (ghcr.io/pksorensen/*-emulator at the package version).
       * from a source checkout: set AGENTICS_AI_KIT_SOURCE to its root. It wins over the version, and the
         emulators then also run from that source.
@@ -21,7 +21,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <AspireVersion>17.0.1</AspireVersion>
-    <AgenticsAiKitVersion Condition="'$(AgenticsAiKitVersion)' == ''">0.4.0</AgenticsAiKitVersion>
+    <AgenticsAiKitVersion Condition="'$(AgenticsAiKitVersion)' == ''">0.5.0</AgenticsAiKitVersion>
     <AgenticsAiKitSource Condition="'$(AgenticsAiKitSource)' == '' and '$(AGENTICS_AI_KIT_SOURCE)' != ''">$([MSBuild]::EnsureTrailingSlash('$(AGENTICS_AI_KIT_SOURCE)'))</AgenticsAiKitSource>
   </PropertyGroup>
   <!-- A property, not an inline GetFullPath in the item below: MSBuild evaluates an item's metadata even when its

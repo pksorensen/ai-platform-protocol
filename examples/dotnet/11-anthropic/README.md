@@ -49,7 +49,9 @@ own, not profiles of an earlier `.local/` or of a revoked registration: those st
 someone deletes them.
 
 The platform replaces a registration's profile only when Anthropic refuses the exact id it sent, and never one
-Anthropic has restricted. A caller's own body field of a similar name is the caller's 400.
+Anthropic has restricted. A caller's own body field of a similar name (`user_profile_id`) is removed before the request leaves, on both
+data planes (kit release 0.5.0; earlier it was refused), as are `metadata.user_id` and, on the OpenAI path, `user`
+and `safety_identifier`.
 
 ### The admin key
 
@@ -129,10 +131,10 @@ aspire stop
 `Anthropic__Emulated=true Anthropic__UpstreamKeys=pool Anthropic__PoolSize=2 aspire start` tries the pool. Calls
 cost nothing here, so `AIP_MODELS` is not needed.
 
-The emulator and its hosting package (`Agentics.Extensions.Aspire.Anthropic`) are in kit release 0.4.0, which
-`../Directory.Build.props` uses by default: a plain `aspire start` takes the packages from NuGet and runs the
-platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and
-`ghcr.io/pksorensen/anthropic-emulator:0.4.0`). To build against a source checkout of the kit instead, set
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Anthropic`) are in kit release 0.4.0 and later;
+`../Directory.Build.props` uses 0.5.0 by default: a plain `aspire start` takes the packages from NuGet and runs the
+platform and the emulator from their published images (`ghcr.io/pksorensen/ai-platform-emulator:0.5.0` and
+`ghcr.io/pksorensen/anthropic-emulator:0.5.0`). To build against a source checkout of the kit instead, set
 `AGENTICS_AI_KIT_SOURCE` to it before `aspire start`; the emulators then run from that source too.
 The conformance probe is not in a package: it runs from a kit checkout
 (`<kit checkout>/tests/AIPlatform.ConformanceProbe`). Setting `AGENTICS_AI_KIT_SOURCE` to that checkout only for
@@ -200,7 +202,8 @@ key, and the kit's conformance probe (`AIP_PROBE_SETTLE=10 … --admin-user ande
 - The smoke client passed 8 of 8 with `AIP_MODELS=chat-fast`.
 - Re-run later the same day after the review fixes (shared, attribution on): probe 26 pass, 0 fail, 6 n-a, 5 SHOULD;
   the .NET, TypeScript and Go smoke clients 8 of 8 each. A body field `user_profile_id` from a caller got
-  Anthropic's own 400 and did not replace the platform's profile.
+  Anthropic's own 400 and did not replace the platform's profile (since kit release 0.5.0 the platform removes it
+  before the request leaves).
 - No `sk-ant-` string and no part of the key appeared in the probe output or in the emulator's logs. The profiles were
   deleted afterwards.
 
@@ -220,7 +223,7 @@ emulator in each run.
 Re-run the same day, shared mode, after two kit fixes: the emulator's OpenAI compatibility endpoint now sends the
 six `x-ratelimit-*` headers the live one sends (the platform strips them; probe row D9.8-8 still passes), and a
 caller's body field `user_profile_id` is now the platform's own 400 before it reaches Anthropic, with attribution
-on or off and on either data plane. Anthropic's own 400 in the live run above is what a malformed value
+on or off and on either data plane (since kit release 0.5.0 it is removed instead, on both planes). Anthropic's own 400 in the live run above is what a malformed value
 gets; a valid profile id of the organisation would have been accepted and used when no header was present. Result: .NET smoke client 8 of 8;
 probe MUST 26 pass, 0 fail, 6 n-a, SHOULD 5 pass; no `sk-ant-` string in either output.
 
@@ -229,3 +232,9 @@ kit came from NuGet (`Agentics.Extensions.Aspire.*` 0.4.0) and the emulators fro
 (`ghcr.io/pksorensen/ai-platform-emulator:0.4.0` and `ghcr.io/pksorensen/anthropic-emulator:0.4.0`, checked with `docker ps`), in
 `shared`, attribution on mode only: .NET smoke client 8 of 8; conformance probe (`--models chat-fast`, `AIP_PROBE_SETTLE=2`) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row
 the same as the source-checkout run of that mode. At the emulator: 4 user profiles and one key, as above; no `sk-ant-` string in either output.
+
+From kit release 0.5.0, on 2026-12-14, the same way (`Anthropic__Emulated=true aspire start`, `AGENTICS_AI_KIT_SOURCE` unset,
+`Agentics.Extensions.Aspire.*` 0.5.0 from NuGet, `ghcr.io/pksorensen/ai-platform-emulator:0.5.0` and
+`ghcr.io/pksorensen/anthropic-emulator:0.5.0` in `docker ps`), `shared`, attribution on mode only: .NET smoke client 8 of 8; conformance probe
+(`--models chat-fast`, `AIP_PROBE_SETTLE=2`, the probe unchanged since the 0.4.0 run) MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, every row the same as the 0.4.0
+run. Neither got a `field_not_allowed`: they send none of the members 0.5.0 rules. With a key of its own, Chat Completions answered `200` with `user` and `safety_identifier` (not refused; 0.5.0 removes them, which was not checked at the emulator) and `400` naming the member with `service_tier: "priority"` or `store: true`. On Messages, `metadata.user_id` with a body `user_profile_id` answered `200` (not refused), and `speed: "fast"` got `400` with a message beginning `field_not_allowed: speed:`.

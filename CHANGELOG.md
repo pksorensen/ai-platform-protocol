@@ -74,8 +74,8 @@ New client requirements:
 - §9.4: a response `model` that differs from the one sent is not an error.
 - §12.1: a `global` geography from a Draft 2 platform is read as `unknown`.
 
-Reference implementation status (the Agentics hosting kit, release 0.4.0 and the compliance-fields
-branch after it), so that nobody reads the measured kit as already conformant. Known failures
+Reference implementation status (the Agentics hosting kit, releases 0.4.0 and 0.5.0, the latter
+being the compliance-fields branch), so that nobody reads the measured kit as already conformant. Known failures
 against Draft 3:
 
 - Upstream refusals are answered with the right status but with `code: null` (D9.7-5, D9.7-6,
@@ -97,13 +97,15 @@ against Draft 3:
   empty, meaning every value, by default (D9.1-3).
 - The conformance probe implements only the 37 Draft 2 rows (Appendix C).
 
-Fixed on the compliance-fields branch: the §19.17 members (`store`, `background`,
-`previous_response_id`, `conversation`, `prompt`, `service_tier`, `data_sources`, `inference_geo`,
-`speed`, `user_profile_id`) are judged on both data planes; their refusal carries
+Fixed in kit release 0.5.0 (the compliance-fields branch): the §19.17 members (`store`,
+`background`, `previous_response_id`, `conversation`, `prompt`, `service_tier`, `data_sources`,
+`inference_geo`, `speed`) are judged on both data planes; their refusal carries
 `field_not_allowed`; a duplicate `model` is `400 invalid_request` on the full data plane as well as
-the passthrough plane, and a ruled member named twice is `invalid_request`; `user`,
-`safety_identifier` and `metadata.user_id` are removed on the full plane and refused on the
-passthrough plane, whatever the operator configures; a caller's `user` and `connector`
+the passthrough plane, and a ruled member named twice is `invalid_request`; the attribution members
+`user`, `safety_identifier`, `metadata.user_id` and Anthropic's `user_profile_id` are removed on
+both data planes (the passthrough plane deletes them as a byte edit), never refused, whatever the
+operator configures; Vercel's routing members (`providerOptions.gateway`, `models`, `provider`,
+`provider_options`) and LiteLLM's fallbacks are refused with `field_not_allowed` instead of removed; a caller's `user` and `connector`
 caller-context headers are removed; an operator cannot configure the removal or unchecked relay of
 a member the baseline rules.
 

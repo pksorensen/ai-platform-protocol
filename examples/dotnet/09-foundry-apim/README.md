@@ -52,7 +52,7 @@ only the resource group cannot do): `Microsoft.ApiManagement`, `Microsoft.App`, 
 `aspire publish` writes a subscription-scope `main.bicep` that declares the resource group. `aspire deploy` does
 not use it (it deploys each module into the existing group); do not deploy it by hand.
 
-The example builds from NuGet by default (`Agentics.Extensions.Aspire.AI.Azure` and the rest of kit release 0.4.0;
+The example builds from NuGet by default (`Agentics.Extensions.Aspire.AI.Azure` and the rest of kit release 0.5.0;
 `-p:AgenticsAiKitVersion=x.y.z` picks another release) or from a kit checkout (`AGENTICS_AI_KIT_SOURCE`).
 `Agentics.Extensions.Aspire.AI.Azure` builds on the API Management and Foundry hosting integrations, which are previews in
 Aspire 17, so the package depends on their preview versions.
