@@ -216,3 +216,10 @@ one mode at a time:
 
 Every probe row has the same result as the live runs above. The process listening on 7774 was the Anthropic
 emulator in each run.
+
+Re-run the same day, shared mode, after two kit fixes: the emulator's OpenAI compatibility endpoint now sends the
+six `x-ratelimit-*` headers the live one sends (the platform strips them; probe row D9.8-8 still passes), and a
+caller's body field `user_profile_id` is now the platform's own 400 before it reaches Anthropic, with attribution
+on or off and on either data plane. Anthropic's own 400 in the live run above is what a malformed value
+gets; a valid profile id of the organisation would have been accepted and used when no header was present. Result: .NET smoke client 8 of 8;
+probe MUST 26 pass, 0 fail, 6 n-a, SHOULD 5 pass; no `sk-ant-` string in either output.
