@@ -204,8 +204,14 @@ by key.
 On 2026-12-13, calls made directly at the gateway with this example's key, not through the platform: the calls
 in the table under "Free tier and credits", `gpt-4o-mini` and `nova-micro` with an EU pin, and `/v1/credits`.
 
-From this example: `dotnet build` against the kit's `feat/vercel` branch. It has not been started, and the smoke
-clients and the probe have not been run against it.
+From this example, on 2026-12-13/14, started with `aspire start` against the kit's `feat/vercel` branch, in `shared`
+mode: the conformance probe (`--models chat-fast`) gave MUST 23 pass, 3 fail, 6 n/a and SHOULD 4 pass, 1 fail. All
+four failing rows (D9.7-1, D9.7-3, D9.8-4, D9.8-5) were the free tier's 5 requests a minute per model hitting the
+probe's "before" calls. Each passed when run by hand with 15 seconds between calls. With pacing, nine calls
+covering every surface, streamed and not, all answered `200`. One call carried `ai-model-id` naming a paid-only
+model, and one carried a top-level `models`, `provider` and `safety_identifier`. No answer carried a gateway header,
+a billing member or a `gen_` id. `pool` mode and the `402` path were not run, because there is one key and the
+credit is not spent.
 
 The kit's own live test (`tests/AIPlatform.Emulator.Tests/VercelLiveTests.cs`) ran the platform's Vercel provider
 against the real gateway on a free-tier account the same day: chat, streamed chat, a streamed Responses call and a

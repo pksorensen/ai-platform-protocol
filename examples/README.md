@@ -26,7 +26,7 @@ the Foundry emulator it routes to, above the block.)
 | [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
 | [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution off, `chat-fast` only) | not yet | not yet |
 | [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | compiled, not run | not yet | not yet |
-| [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | compiled, not run | not yet | not yet |
+| [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | works (shared, free tier; see its README) | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
