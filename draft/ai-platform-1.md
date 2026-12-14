@@ -2,8 +2,8 @@
 
 ```
 Contract identifier:  ai-platform/1
-Document:             AI Platform Protocol 1.0, Draft 2
-Date:                 2026-12-12
+Document:             AI Platform Protocol 1.0, Draft 3
+Date:                 2026-12-14
 Status:               Draft. Not for implementation without review.
 ```
 
@@ -35,15 +35,29 @@ management product with a small control-plane service beside it, or a partner's 
 
 ## Status of This Document
 
-This is Draft 2 of version 1.0 of the protocol, contract identifier `ai-platform/1`, dated
-2026-12-12. Open questions are listed in Appendix A. Comments on this draft are
+This is Draft 3 of version 1.0 of the protocol, contract identifier `ai-platform/1`, dated
+2026-12-14. Open questions are listed in Appendix A. Comments on this draft are
 welcome.
 
-Draft 2 adds governed tools: a tool catalog, groups and their membership, catalog grants, access
+Draft 2 added governed tools: a tool catalog, groups and their membership, catalog grants, access
 requests, tool approvals, the MCP surface at `{platform}/mcp` and tool activity (§4.6, §8.14–§8.20,
-§9.9, §14.3). Every addition is an optional member or an optional path; no Draft 1 section number
-has changed and no Draft 1 member has changed meaning, so the contract identifier stays
-`ai-platform/1` and a Draft 1 platform remains conformant. `CHANGELOG.md` lists the changes.
+§9.9, §14.3).
+
+Draft 3 is the result of building platforms against Draft 2 in front of real model services and
+API-management products, and of running a conformance probe against them. It defines what an
+**upstream** is and what a **platform component** is (§2.3, §5.2), and then says what the platform
+must do at the boundary between the two: which request members only the platform may set (§9.10),
+what it may relay from an upstream's answer (§9.11), how it answers when an upstream refuses
+(§9.7, §9.8), when a minted key becomes usable (§8.8.1), and what a grant's limits and a model's
+geography may claim (§8.7, §12). It adds optional deployment topologies (§4.7), the removal of a
+registration (§8.21) and a list of conformance rows (Appendix C).
+
+**Draft 3 is not purely additive.** Unlike Draft 2, it adds requirements to sections that every
+conformant platform implements (§6.3, §8.7, §8.8, §9, §12), so a platform that conformed to Draft 2
+may not conform to Draft 3; `CHANGELOG.md` lists each such requirement. No member changes meaning
+for a client, and the contract identifier stays `ai-platform/1`, because the protocol is still a
+draft and may change before 1.0 is final. Section numbers of Draft 2 are unchanged; new sections are
+appended.
 
 The registries in §19 are *proposed*. No identifier in this document has been registered with IANA,
 and the namespace URI `https://aip.example/ns/` is a placeholder.
@@ -97,6 +111,8 @@ All organisations, people, hosts and identifiers in the examples are fictional:
 
 Appendix A. Open issues
 Appendix B. Diagrams (informative)
+Appendix C. Conformance rows
+Appendix D. Considered and not adopted (informative)
 
 ---
 
@@ -130,7 +146,8 @@ Five design principles constrain everything below:
 1. **One URL.** A client is configured with the platform URL and nothing else. All other locations
    are discovered or derived from fixed paths.
 2. **Applications talk to a platform, never to a provider.** Providers are hidden behind the
-   platform; their model identifiers never reach a client.
+   platform. A client never needs a provider's model identifier or credential, and the platform
+   never hands it one (§9.4, §17).
 3. **The client requests; the platform grants.** Nothing a client sends is self-granting. Every
    requirement it states is either met, capped with a reason, or refused with a reason.
 4. **No shared keys.** Every credential identifies one application registration, plus one person for
@@ -167,6 +184,10 @@ here.
 - `{platform}` denotes the platform URL, for example `https://ai.tangkraft.test`.
 - `{cp}` denotes the control-plane base, `{platform}/api/v1`.
 - JSON examples may contain `…` for elided content and `//` comments; neither is valid on the wire.
+- A bracketed row id such as [D9.4-6] after a requirement names the conformance row that tests it
+  (Appendix C). Rows are named after the section they test; a requirement that cannot be observed
+  from outside the platform is marked *(audit)* instead.
+- Model families in examples (`example-chat-1`) are illustrative and name no real model.
 - Durations are ISO 8601 durations (`PT12H`). Timestamps are RFC 3339 in UTC (`2027-03-07T00:00:00Z`).
 - JSON member names defined by this protocol are camelCase. Members defined by OAuth
   specifications keep their RFC names inside OAuth messages.
@@ -187,7 +208,12 @@ here.
 | **Grant** | The platform's answer to a request: `active`, `pending` or `denied`, with resolved models and enforced limits. |
 | **Model role** | A name an app places in the `model` field of an inference request (`chat`, `code`, `embed`). Resolved by the platform per registration. In this document, "role" alone means an *actor role* (§3); a model role is always called a *model role*. |
 | **Platform model** | A catalogue name owned by the platform (`chat-eu`, pinned `chat-eu@2026-12`). A model role resolves to exactly one platform model. |
-| **Upstream model** | A provider's own model or deployment identifier. Never exposed by the protocol. |
+| **Upstream model** | A provider's own model or deployment identifier. Not part of the protocol: a client never needs one, and §9.4 limits where one can appear. |
+| **Platform component** | A service that the platform operator runs, or contracts as a data processor, and that enforces part of §8–§9 for the platform: the platform's own gateway, an API-management product the control plane configures, a proxy that holds the platform's limits. Everything a client reaches at the platform URL is a platform component (§5.2). |
+| **Upstream** | A service beyond the platform components that the platform forwards to: for inference a model service (a provider's API, a hosted routing gateway, a model server); for governed tools the tool server behind a connector (§8.16). An upstream does not enforce this protocol and is called with a credential the platform holds for it (§17). §9.10 and §9.11 concern model services only. |
+| **Upstream credential** | A credential the platform holds or creates to call an upstream: a shared key, one of a pool, a key per registration or per platform key, or a federated identity (§17). |
+| **Upstream identifier** | A value that names something on an upstream's side (§9.11). |
+| **Platform-owned member** | A request body member or header that only the platform may set or choose a value for, because it changes where a request is processed, what the upstream keeps, what it costs, how it is routed, or to whom it is attributed (§9.10). |
 | **Key** | An opaque bearer credential issued by the platform for one registration (and, for a developer key, one person). |
 | **Workload token** | A JWT issued to a workload by an identity provider the platform trusts. |
 | **Developer key** | A key issued at a stage that allows developer keys, bound to the person who requested it. |
@@ -217,7 +243,7 @@ here.
 
 | Actor | Who | Holds | Uses |
 | --- | --- | --- | --- |
-| **Platform** | The service implementing L0–L3. | Signing keys (when acting as token issuer), upstream provider secrets, the registration store. | — |
+| **Platform** | The service implementing L0–L3, made of one or more platform components (§2.3). | Signing keys (when acting as token issuer), upstream credentials or the identities used in their place (§17), the registration store. | — |
 | **Operator** | The platform team, including administrators such as Anders Berg. | Admin-scoped tokens, obtained interactively with step-up authentication. | L2 administrative endpoints (approve, suspend, deployers, projects). |
 | **Developer** | A person building an application, such as Mikkel Lund. | A refresh token with the develop scope; developer keys. | L1 device flow; L2 at stage `dev`; on a platform with governed tools, `/mcp` through their agent (§9.9). |
 | **Tool user** | A person whose agent uses governed tools, such as Sara Holt. Often also a developer. | A develop-scoped token, or a developer key. | L1 device flow; L2 catalog, groups and access requests (§8.14–§8.18); L3 `/mcp` only (§9.9). |
@@ -458,6 +484,48 @@ The same group can contain workloads. The application `ticket-worker` in project
 calls the same tools on `/mcp` with its own key, because `service-team` names its registration
 (§8.14.2). Tool calls are recorded as tool activity (§14.3), not as token usage.
 
+### 4.7 Deployment topologies (informative)
+
+The protocol fixes what a client observes at the platform URL (§5.2), not which software stands
+there. Three arrangements are known to satisfy the same-origin rule. In each the client sees one
+origin and one key; what moves is which platform component does the per-request work.
+
+```
+(a) full front               (b) thin passthrough            (c) the organisation's gateway is the origin
+
+ client                       client                          client
+   │ platform key               │ platform key                  │ platform key = the gateway's own key
+   ▼                            ▼                               ▼
+ platform  parse, resolve,    platform  check key, grant,     API-management ─ /api/v1, /.well-known ─▶ control plane
+   │       meter, rewrite       │       kill switch; forward    │  (configuration written by the control plane)
+   │ upstream credential        │ an upstream credential        │ /openai, /anthropic
+   ▼                            ▼ per platform key              ▼ upstream credential or federated identity
+ upstream                     upstream                        upstream
+```
+
+- **(a) Full front.** The platform parses each request and answer, resolves the model, counts
+  tokens and writes its own errors. The upstream sees only the platform's credential.
+- **(b) Thin passthrough.** The platform checks the key, the grant and the registration's state,
+  swaps the key for an upstream credential held for that platform key (§8.8.1), and forwards the
+  body unparsed except for `model` and the platform-owned members (§9.10). Limits can then be held
+  by the upstream credential (§9.7). Topology (b) is conformant only toward an upstream that serves
+  exactly the model it is asked for and has no request member or header, other than the ones a
+  platform can check without rewriting the body, through which a caller can choose a model,
+  provider, route, region or attribution. A routing gateway does not meet that condition; a
+  platform reaches one through topology (a).
+- **(c) The organisation's API-management product is the origin.** It routes `/.well-known` and
+  `/api/v1` to a small control plane and sends `/openai` and `/anthropic` to the upstream. The
+  control plane writes the product's configuration: a subscription key per platform key, the model
+  check, the limits, the error shapes and the response headers. The product is then a platform
+  component (§2.3), so the platform key it receives is not sent to an upstream. What such a product
+  typically cannot do, measured on one product: accept more than one key header per API (§6.3
+  `keyHeaders`), make a new key usable within seconds of its mint (§8.8.1 `readyAt`), and echo the caller's `model` in answers
+  (§9.4).
+
+Start with (a); it needs nothing from the upstream but one credential. Move to (b) or (c) when the
+extra hop or the duplicated parsing has a measurable cost, and only toward upstreams that meet the
+conditions above.
+
 ---
 
 ## 5. Common Rules
@@ -475,6 +543,15 @@ endpoints MUST be same-origin with the platform URL. A platform whose components
 MUST reverse-proxy these paths from its platform URL. Routing to different backends per application
 or business unit is done **by credential, not by path**.
 
+**Platform components and upstreams.** Whatever answers at the platform URL is a platform component
+(§2.3), and so is every service behind it that the operator runs, or contracts as a data processor,
+to enforce part of §8–§9. The requirements of §8.8, §8.10 and §9 apply to what a caller observes at
+the platform URL, whichever component produces it. An upstream is a model service beyond the platform
+components. A platform key MUST NOT be sent to an upstream [D9.2-6]; it MAY be seen by any platform
+component. A platform MUST NOT hand a client a credential that an upstream issued and accepts
+directly (a *native* upstream key) [D9.2-6]: a client holding one could reach the upstream past the
+grant, the limits, the kill switch and the attribution (§17; Appendix A, issue 28).
+
 ### 5.3 Versioning and extensibility
 
 - The contract identifier is `ai-platform/1`. A change that alters the meaning of an existing member
@@ -488,6 +565,13 @@ or business unit is done **by credential, not by path**.
   discovery member `toolCatalog` and gives `inference.mcp`, reserved in Draft 1, an object value
   (§6.3). A client written against Draft 1 ignores both under the rule above, and no existing member
   changes meaning, so neither needs a new contract identifier.
+- Draft 3 adds optional members (`inference.openai.keyHeaders`, `inference.anthropic.keyHeaders`,
+  the catalogue members `translated`, `zeroRetention` and `noTraining`, the mint member `readyAt`,
+  the usage members `completeThrough` and `unmeteredRequests`), new data-plane error codes, and
+  new requirements on platforms. It changes the meaning of no member: `inference.anthropic` is
+  now present only when it is served (§6.3), which a client that follows `models.protocols` already
+  assumed, and the model geography `global` is now read as `unknown` (§12.1), which grants exactly
+  the same boundaries. A client MUST treat an L3 error code it does not know by its HTTP status.
 
 ### 5.4 Identifiers
 
@@ -681,7 +765,10 @@ followed by clients.
 | `controlPlane.auth` | string | | `bearer`, or `none` at `platform-lite` |
 | `controlPlane.selfServiceProjects` | boolean | | Whether any signed-in member may create projects |
 | `controlPlane.stages.{s}` | object | | One entry per stage the platform serves (§11) |
-| `inference.openai.baseUrl`, `inference.anthropic.baseUrl` | URI | all | Echo of the fixed paths (§9.1). Clients MAY derive them without discovery |
+| `inference.openai.baseUrl` | URI | all | Echo of the fixed path `{platform}/openai/v1` (§9.1). It **includes** the version segment, because OpenAI SDKs append only the operation path. Clients MAY derive it without discovery |
+| `inference.anthropic` | object | when `anthropic.messages` is in `models.protocols` | Present if and only if at least one platform model lists `anthropic.messages` [D6.3-1]. A client decides whether Messages is served from `models.protocols` and the catalogue (§8.3), never from the presence of this member alone |
+| `inference.anthropic.baseUrl` | URI | with `inference.anthropic` | Echo of the fixed path `{platform}/anthropic` (§9.1). It **excludes** the version segment, because Anthropic SDKs and Claude Code append `/v1/messages` themselves |
+| `inference.openai.keyHeaders`, `inference.anthropic.keyHeaders` | array | no | Per-surface override of `credentials.keyHeaders`, for an origin that accepts different header names on different surfaces. When present it MUST list exactly the header names that surface accepts [D9.2-5] |
 | `inference.mcp` | object or null | no | The MCP surface (§9.9). `null` or absent when the platform governs no tools. Present together with `toolCatalog`: both or neither |
 | `inference.mcp.url` | URI | with `mcp` | MUST be `{platform}/mcp` |
 | `inference.mcp.transport` | string | with `mcp` | `streamable-http` |
@@ -695,7 +782,7 @@ followed by clients.
 | `toolCatalog.claims` | array | with `toolCatalog` | Claim names that membership rules may use (§8.14.2). MUST list only claims the platform actually receives from its identity provider |
 | `toolCatalog.sourceTypes` | array | with `toolCatalog` | Values a connector's `source.type` may take (§19.13) |
 | `credentials.keyPrefix` | string or null | all | Prefix of platform keys; null when keys carry no prefix |
-| `credentials.keyHeaders` | array | all | Lower-case header names accepted on L3 (§9.2) |
+| `credentials.keyHeaders` | array | all | Lower-case header names accepted on L3 (§9.2). It MUST list exactly the header names that every L3 surface without its own `keyHeaders` accepts, no more [D9.2-5]. An origin that accepts only one header name lists only that one |
 | `credentials.workload` | object or null | no | Audience and issuers for workload tokens on L3 |
 | `credentials.vaultWriter` | object or null | no | The principal the platform uses to write keys into a workload's secret store (§8.13). The name is historical; the store need not be a key vault |
 | `models.catalog` | URI | platform-lite, platform | L2 catalogue (§8.3) |
@@ -940,6 +1027,7 @@ Base: `{cp}` = `controlPlane.url` = `{platform}/api/v1`. Request and response bo
 | 8.12 | PUT | `/projects/{p}/apps/{a}/stages/{s}/workloads/{id}` | deploy | Bind a workload identity |
 | 8.12 | DELETE | `/projects/{p}/apps/{a}/stages/{s}/workloads/{id}` | deploy, admin | Remove a workload binding |
 | 8.13 | PUT | `/projects/{p}/apps/{a}/stages/{s}/vault-target` | deploy | Ask the platform to write and rotate the key into a secret store (OPTIONAL) |
+| 8.21 | DELETE | `/projects/{p}/apps/{a}/stages/{s}` | owner, admin | Remove a registration (RECOMMENDED) |
 | 14.2 | GET | `/usage` | develop (own), admin | Token usage |
 
 Governed tools (OPTIONAL, advertised by `toolCatalog`, §6.3). "Owner" in these rows means an owner
@@ -1013,16 +1101,20 @@ The catalogue of platform models. The platform SHOULD send an `ETag` equal to
 {
   "etag": "\"c-2026-12-07-3\"",
   "models": [
-    { "id": "chat-eu", "family": "gpt-5-mini", "kinds": ["chat"],
+    { "id": "chat-eu", "family": "example-chat-1", "kinds": ["chat"],
       "protocols": ["openai.chat", "openai.responses"],
       "geography": ["SE"], "attestation": "discovered",
+      "zeroRetention": true, "noTraining": true,
       "pins": ["chat-eu@2026-12"], "deprecatedAfter": null },
-    { "id": "code-eu", "family": "glm-5.3", "kinds": ["chat"],
-      "protocols": ["openai.chat", "anthropic.messages"],
+    { "id": "code-eu", "family": "example-code-1", "kinds": ["chat"],
+      "protocols": ["openai.chat", "anthropic.messages"], "translated": ["openai.chat"],
       "geography": ["DE"], "attestation": "declared", "pins": [], "deprecatedAfter": null },
-    { "id": "embed-eu", "family": "text-embedding", "kinds": ["embedding"],
+    { "id": "embed-eu", "family": "example-embed-1", "kinds": ["embedding"],
       "protocols": ["openai.embeddings"],
-      "geography": ["DE"], "attestation": "declared", "pins": [], "deprecatedAfter": "2027-06-30" }
+      "geography": ["DE"], "attestation": "declared", "pins": [], "deprecatedAfter": "2027-06-30" },
+    { "id": "chat-global", "family": "example-chat-2", "kinds": ["chat"],
+      "protocols": ["openai.chat"],
+      "geography": ["unknown"], "attestation": "declared", "pins": [], "deprecatedAfter": null }
   ]
 }
 ```
@@ -1033,10 +1125,12 @@ The catalogue of platform models. The platform SHOULD send an `ETag` equal to
 | `family` | string | Informative family hint used for `prefer` (§10.2). Not an upstream identifier |
 | `kinds` | array | `chat`, `embedding`, … (§19.6) |
 | `protocols` | array | Protocol identifiers (§19.5) the model can be reached over |
-| `geography` | array | Where requests to this model are processed (§12) |
+| `translated` | array | OPTIONAL. The protocols in `protocols` over which the model is reached through translation by a platform component rather than natively (§10.3). Absent or empty: every listed protocol is native |
+| `geography` | array | Where requests to this model are processed, as the platform enforces it on every request (§12.3); `["unknown"]` when nothing is pinned |
 | `attestation` | string | §12.2 |
+| `zeroRetention`, `noTraining` | boolean | OPTIONAL. The upstream keeps no prompt or completion after answering; the upstream does not use them for training. Published only under the conditions of §12.5 |
 | `pins` | array | Pinned names that currently resolve to the same upstream |
-| `deprecatedAfter` | date or null | After this date the model MAY be withdrawn |
+| `deprecatedAfter` | date or null | After this date the model MAY be withdrawn. The platform SHOULD set it from the upstream's own lifecycle data where the upstream publishes any (§10.5) |
 
 ### 8.4 GET /projects, GET /projects/{p}
 
@@ -1117,7 +1211,7 @@ response is the resulting grant.
 ```json
 {
   "roles": [
-    { "name": "chat",  "kind": "chat", "protocols": ["openai.responses"], "prefer": ["gpt-5-mini"] },
+    { "name": "chat",  "kind": "chat", "protocols": ["openai.responses"], "prefer": ["example-chat-1"] },
     { "name": "embed", "kind": "embedding" }
   ],
   "dataBoundary": ["EU"],
@@ -1141,7 +1235,7 @@ response is the resulting grant.
 | `minimumAttestation` | string | no | Attestation floor for this app (§12.2); can only raise the project's floor |
 | `requestedLimits` | object | no | Self-limits `tokensPerMinute`, `tokensPerMonth`, `requestsPerMinute`. Enforced as the minimum of request and policy; never raises policy |
 | `recording` | boolean | no | `true` only for a recording client (§13). Default `false` |
-| `context` | object | no | String key/value pairs bound to every credential of this registration and sent upstream (§9.5) |
+| `context` | object | no | String key/value pairs bound to every credential of this registration and sent to platform components and replay platforms as §9.5 describes. It is not a channel to a third-party upstream |
 | `source` | object | no | Provenance |
 | `extensions` | object | no | Namespaced extras (§5.3) |
 
@@ -1181,7 +1275,7 @@ response is the resulting grant.
 | `approvalUrl` | URI or null | Where an operator approves, when `pending` |
 | `reasons[]` | array | Every cap, denial and notable decision, with a code from §19.7 |
 | `roles.{name}` | object | Resolved platform model, its geography, attestation and protocols |
-| `limits` | object | What is enforced |
+| `limits` | object | What a platform component enforces (§9.7, grant rule 6). Upstream spend caps never count as enforcement |
 | `credentialKinds` | array | `key`, `workload` |
 | `pendingRevision` | object or null | A widening request awaiting approval (below) |
 | `suspended` | boolean | Kill switch state (§8.10) |
@@ -1200,7 +1294,7 @@ response is the resulting grant.
 **Grant rules.** The platform MUST apply these:
 
 1. A requirement that cannot be met is a **denial with a reason, never a silent downgrade**: for
-   example an EU boundary on a model role that only a global model serves, or
+   example an EU boundary on a model role that only a model of `unknown` geography serves, or
    `anthropic.messages` on a model role whose model does not speak it.
 2. A requested limit above policy is **capped, with a reason**, not denied.
 3. Credentials of a `pending` registration MAY be minted but MUST be refused on L3 with
@@ -1214,6 +1308,14 @@ response is the resulting grant.
    Narrowing takes effect at once.
 5. A move of a model role to another platform model by the operator is a grant change. It MUST be
    logged and MAY require approval on stages that require approval.
+6. **Limits are truthful.** Every member of the grant's `limits` MUST be enforced by a platform
+   component, with the answer §9.7 prescribes [D9.7-1, D9.7-4]. A requested limit the platform does
+   not enforce MUST be left out of `limits` with the reason `limits.unsupported`; it MUST NOT be
+   reported as granted. An upstream's own spend cap or budget runs on the upstream's billing, which
+   lags, and is a backstop, never the enforcement of a grant's limit. When the upstream throttles the
+   operator's account as a whole, so that other registrations share the upstream's capacity, the
+   grant SHOULD carry the reason `limits.upstream-shared`: its limits are ceilings, not
+   reservations, and `429 upstream_rate_limited` (§9.7) can come before they are reached.
 
 **Polling.** A client waiting for approval polls `GET` on the same path. It SHOULD honour
 `Retry-After`, and in its absence SHOULD wait at least 15 seconds between polls. A deployer
@@ -1252,9 +1354,13 @@ response is the resulting grant.
   "developer": null,
   "state": "staged",
   "createdAt": "2026-12-07T10:02:11Z",
-  "expiresAt": "2027-03-07T10:02:11Z"
+  "expiresAt": "2027-03-07T10:02:11Z",
+  "readyAt": null
 }
 ```
+
+`readyAt` (timestamp or null, OPTIONAL): the time by which the key is usable on L3, when it was not
+yet usable at the moment of the response; null or absent when it is usable already.
 
 Rules:
 
@@ -1263,10 +1369,33 @@ Rules:
   set to the person's username). A deployer receives a deployment key (`holder: "workload"`).
 - A person with only a develop token at a stage without `developerKeys` gets `403 stage_mismatch`.
   Developer keys never work on `test` or `prod`, and deployment keys never carry a person.
-- The `key` value is returned **once**. The platform MUST store only a hash.
+- The `key` value is returned **once**. Every platform component that stores the platform key MUST
+  store only a hash of it *(audit)*.
+- **Upstream credentials per platform key.** Where a platform component keeps an upstream credential
+  for each platform key (topology (b) or (c), §4.7), that credential is not the platform key and the
+  hash rule does not apply to it. It MUST be either derived from a secret of the platform, so that
+  it can be produced again, or stored encrypted *(audit)*, and it MUST be deleted or deactivated at
+  the upstream when its platform key is revoked or expires, within the bound of §8.10 [D9.8-15].
+  Suspension is enforced by the platform (§8.10) and need not touch it, because some upstreams
+  cannot pause a credential and a deleted one cannot be resumed. A platform component that holds only a hash cannot restore a lost key: the key is
+  minted again.
+- **When a key is usable.** A mint SHOULD answer only once the key is usable on every L3 surface. A
+  platform that cannot wait (an API-management product whose new keys take seconds to propagate)
+  MUST send `readyAt`, and the key MUST be usable on L3 from that time on [D9.8-14]; `readyAt`
+  SHOULD be no more than 10 seconds after the response. Before `readyAt` the platform SHOULD answer
+  the key with `503 credential_not_ready` and `Retry-After`; a component that checks keys before
+  it can tell an unknown key from a pending one MAY answer `401 invalid_credential` until then. A
+  client that receives `401` for a key before its `readyAt` SHOULD retry after `readyAt` rather
+  than discard the key.
+- **A key that cannot be delivered is not minted.** When a platform component that must hold the key
+  or an upstream credential for it cannot be reached or refuses to create it, the mint MUST fail
+  rather than answer `201` with a key that will never be usable [D9.8-14]: `502
+  upstream_unavailable`, or `503 upstream_capacity_exhausted` with `Retry-After` when the upstream
+  has run out of credentials it allows the operator to create. Neither counts against the caller.
 - `state` is `staged` for a deployment key and `live` for a developer key. A staged key is valid on
-  L3 at once (subject to approval); the commit marks it live and revokes the key it `replaces`, if
-  any. A deployer never revokes a running workload's key before its own deploy succeeded.
+  L3 from `readyAt` or at once (subject to approval); the commit marks it live and revokes the key it
+  `replaces`, if any. A deployer never revokes a running workload's key before its own deploy
+  succeeded.
 - Keys SHOULD start with `credentials.keyPrefix`, and MUST NOT be three base64url segments separated
   by dots, so they can never be confused with a JWT (§9.2).
 
@@ -1292,8 +1421,8 @@ all. `masked` MUST NOT reveal more than the prefix plus four characters at each 
 
 #### 8.8.3 DELETE …/credentials/{id}: revoke
 
-`204 No Content`. Revocation MUST take effect on L3 within the bound in §8.10. Revoking a developer
-key and minting a new one is how a developer rotates (§4.5).
+`204 No Content`. Revocation MUST take effect on L3 within the bound in §8.10 [D9.8-5], enforced as
+§8.10 describes. Revoking a developer key and minting a new one is how a developer rotates (§4.5).
 
 ### 8.9 POST …/credentials/{id}/commit
 
@@ -1331,8 +1460,21 @@ approved, so an admin never approves a request that changed after they looked at
 **Kill switch.** `suspend` stops **every** credential of the registration (keys, exchanged keys,
 workload tokens via their bindings, secret-store keys). The platform MUST check registration state
 on every L3 request and MUST NOT serve a suspended registration more than **10 seconds** after the
-suspend call returned; it SHOULD do so within 5 seconds. Removing a role assignment or group
+suspend call returned; it SHOULD do so within 5 seconds [D9.8-4]. Removing a role assignment or group
 membership at the identity provider is not revocation; suspension is.
+
+**Where it is enforced.** Suspension and revocation MUST be enforced by a platform component: a
+request with a suspended registration's credential or a revoked key MUST be refused before it
+reaches an upstream [D9.8-15]. Deleting or deactivating an upstream credential MAY be added as
+defence in depth, but MUST NOT be the only mechanism, because upstreams differ in what they can do
+and how fast: some cannot pause a credential at all and can only delete it, and a change to an
+upstream credential's model scope has been measured taking more than a minute to reach credentials
+that already existed.
+
+*Informative.* A platform component that runs as several instances and caches key lookups meets the
+bound only if revocation and suspension invalidate that cache on every instance, or if the cache
+lives shorter than the bound. A cache lifetime of 60 seconds, a common default, does not.
+
 
 ### 8.11 Deployer bindings: GET and PUT /projects/{p}/deployers
 
@@ -1914,7 +2056,29 @@ GET /api/v1/tool-approvals?status=pending
   minutes is typical); an approved approval that has not been used expires at the same instant.
 - Approval ids are opaque strings chosen by the platform.
 
+### 8.21 DELETE …/stages/{s}: remove a registration (RECOMMENDED)
+
+`DELETE {cp}/projects/{p}/apps/{a}/stages/{s}`. Owner or admin (§8.1). Body empty.
+
+**Why.** Credentials can be revoked and a registration suspended, but without a removal every test
+run and every retired application leaves a registration behind, and a platform that keeps upstream
+objects per registration (§17, *Upstream objects*) has no event on which to release them.
+
+- The platform revokes every credential of the registration, within the bound of §8.10, and removes
+  its workload bindings and secret-store target. It then releases the upstream credentials and other
+  upstream objects it created for the registration, or records them for later release.
+- Usage already recorded is kept (§14), still attributed to `(project, app, stage)`.
+- `204 No Content`; `404 not_found` when the registration does not exist or is not visible to the
+  caller. A repeated `DELETE` is `404`.
+- A later `PUT` of the same stage creates a new registration, which goes through approval like any
+  first request.
+- The app record (§8.6) is not removed.
+
+A platform SHOULD offer it [D8.21-1]. A platform that does not answers `405`. It is not in the
+`platform` level's MUST list (§16.1).
+
 ---
+
 ## 9. Data Plane (L3)
 
 ### 9.1 Fixed paths
@@ -1931,9 +2095,20 @@ offline.
 
 Request and response bodies, streaming (server-sent events) and headers are those of the OpenAI API
 [OpenAI.API] and the Anthropic Messages API [Anthropic.Messages] respectively. The platform MUST pass
-through `anthropic-version` and `anthropic-beta` request headers unchanged, and MUST NOT redirect any
-of these paths. The classic Azure OpenAI routes (`/openai/deployments/{d}/…`) are not part of the
-protocol.
+`anthropic-version` and `anthropic-beta` request headers unchanged to every hop that speaks the
+Messages API [D9.1-3], and MUST NOT redirect any of these paths [D9.1-1]. The classic Azure OpenAI
+routes (`/openai/deployments/{d}/…`) are not part of the protocol.
+
+For a model whose catalogue entry lists `anthropic.messages` in `translated` (§8.3, §10.3),
+`count_tokens` MAY answer an estimate; the platform SHOULD then send the response header
+`{prefix}token-count: estimate` [D9.1-2].
+
+*Informative.* Request bodies are relayed as the caller wrote them, apart from §9.4 and §9.10, so a
+client cannot assume that every model accepts the same parameters. Measured examples: newer
+reasoning models refuse `max_tokens` on Chat Completions and require `max_completion_tokens`, and
+spend part of an output budget on reasoning, so a small budget can yield an empty answer; on Messages
+the first content block of an answer can be a thinking block. Clients and conformance suites choose
+these parameters per model.
 
 A deployed workload that must reach the platform through a private address (inside a cluster,
 through a private endpoint) MAY be configured with a different origin that serves the same paths;
@@ -1960,8 +2135,15 @@ The platform classifies the value:
 3. anything else is `401 invalid_credential`.
 
 If more than one credential header is present with *different* non-empty values, the platform MUST
-use `Authorization` and ignore the others. The platform MUST strip every credential header before
-calling an upstream.
+use `Authorization` and ignore the others [D9.2-2]. *Informative:* an API-management product used as
+the origin (§4.7 (c)) typically reads its own key header before `Authorization` and needs explicit
+configuration to meet this rule.
+
+The platform MUST NOT send any credential header the caller presented to an upstream [D9.2-4], and
+MUST send exactly one credential to an upstream: its own upstream credential, in the one header that
+upstream expects [D9.2-6]. Upstreams differ in how they treat two credentials (one refuses the
+request, another silently prefers one of them), so a second header is never harmless. A platform key
+reaches no upstream (§5.2).
 
 **Person tokens on `/mcp`.** People reach governed tools through agents that hold either a
 developer key or the person's own develop-scoped token, so `/mcp`, and only `/mcp`, also accepts a
@@ -2004,17 +2186,49 @@ This standard call is how an application, or a developer with `curl`, sees what 
 The `model` field of every inference request is resolved against the caller's registration, first
 match wins:
 
-1. a model role in the grant resolves to its platform model;
-2. a granted platform model (including a granted pin) passes through;
-3. anything else is `403 model_not_allowed`.
+1. a model role in the grant resolves to its platform model [D9.4-1];
+2. a granted platform model (including a granted pin) passes through [D9.4-2];
+3. anything else is `403 model_not_allowed` [D9.4-3].
 
-The upstream model is then chosen by the platform. The response's `model` field SHOULD contain the
-value the caller sent, so SDKs that compare it do not fail.
+A request body whose top-level object has more than one `model` member MUST be refused with
+`400 invalid_request` [D9.4-6], unless the platform forwards a body in which only the member it
+resolved remains. JSON parsers differ in which duplicate they keep, so a platform that judged one
+value and forwarded the original bytes could let the upstream act on a model that was never granted.
+
+**Only the granted model is served.** The upstream model is then chosen by the platform. The platform
+MUST ensure that the upstream serves only the platform model the request resolved to [D9.4-7]:
+
+- A request body member other than `model` that selects a model, a provider, a route or a fallback
+  (a list of alternative models, provider ordering, a gateway's routing options) MUST be refused
+  with `400 field_not_allowed` naming the member, as §9.10 describes for every platform-owned
+  member.
+- A request header that does so MUST NOT reach the upstream; the platform MAY refuse the request
+  instead. Request headers forwarded to an upstream SHOULD follow an allow-list (the headers of
+  §9.1 and those the surface needs, such as `content-type` and `accept`) rather than a deny-list,
+  because routing upstreams keep adding control headers and some of them let a header win over the
+  body's `model`.
+- The platform SHOULD verify, where the upstream's answer reports it, that the model served is the
+  one it asked for, and answer `502 model_unavailable` on a mismatch [D9.4-10]. On a streamed answer
+  it SHOULD check the first event before relaying anything; a platform that detects a mismatch after
+  relaying has begun MUST end the stream with an error event in the surface's streaming error
+  shape, carrying `model_unavailable` [D9.4-10].
+
+**The response's `model`.** The response's `model` field SHOULD contain the value the caller sent, so
+SDKs that compare it do not fail [D9.4-4, D9.4-5]. A platform that relays the answer without parsing
+it MAY leave the upstream's value in place; it SHOULD then send the response header `{prefix}model`
+with the platform model the request resolved to [D9.4-9]. Clients MUST NOT treat a different `model`
+value as an error. Upstreams often answer with a dated snapshot name, so naming platform models after
+upstream models does not make the two equal.
 
 ### 9.5 Caller context
 
-For each request, the platform sends upstream (and to replay platforms) a set of caller-context
-headers named `{callerContext.headerPrefix}{key}`:
+For each request on `/openai` and `/anthropic`, the platform MUST send a set of caller-context headers named
+`{callerContext.headerPrefix}{key}` to replay platforms and to every platform component and upstream
+that the operator runs or that processes data on the operator's behalf [D9.5-1, D9.5-2, D9.5-3]. It
+MUST NOT send the reserved key `developer` [D9.5-4], and SHOULD NOT send the others, to any other
+model service unless the operator has configured it to. Which upstreams are the operator's own or its
+processors is platform configuration. What reaches a tool upstream on `/mcp` is governed by §9.9.
+The headers are:
 
 - every key/value of the registration's `context` (§8.7);
 - the reserved keys `project`, `app`, `stage`, and `developer` (developer keys only).
@@ -2035,6 +2249,9 @@ verbatim; header names are case-insensitive, so receivers MUST compare keys case
 Tangkraft's platform advertises the prefix `ai-platform-`. Other platforms MAY advertise another
 prefix; clients and replay platforms MUST read it from discovery.
 
+Caller context is not attribution. An upstream's own attribution member (§9.10) is a separate
+channel, set by the platform, and never carries the caller-context values.
+
 ### 9.6 Response headers
 
 Every successful L3 response MUST carry:
@@ -2044,8 +2261,16 @@ Every successful L3 response MUST carry:
 | `{dataBoundary.servedGeographyHeader}` | Where this request was processed (§12.1), e.g. `SE`, `EU`, `local` |
 | `{prefix}project`, `{prefix}app`, `{prefix}stage` | The registration that was charged |
 
-These are for log correlation. The geography header is the platform's own claim, not independent
-evidence (§12.3).
+These are for log correlation [D9.6-1 to D9.6-5]. The geography header is the platform's own claim,
+not independent evidence. Its value MUST be the location the platform enforced for this request: the
+pinned region or the deployment's location, or `unknown` when nothing was pinned (§12.3) [D9.6-6].
+
+**Relayed response headers.** Of an upstream's response headers the platform SHOULD relay only those
+on an allow-list [D9.8-8]: `content-type`, the headers streaming needs, `cache-control`,
+`retry-after`, and the de-facto rate-limit headers under the conditions of §9.7. The platform's own
+headers (`{prefix}*`, the geography header) are added by the platform. A deny-list of known upstream
+headers is not enough: upstreams add new ones that name their servers, routes, accounts and request
+ids (§9.11).
 
 On `/mcp` the geography header is REQUIRED on every HTTP `200` answer. The `project`, `app` and
 `stage` headers are sent only when the caller presented a key, and name that key's registration;
@@ -2053,13 +2278,39 @@ calls with a person token carry none, because no registration is charged.
 
 ### 9.7 Limits
 
-Limits are enforced per registration. When a limit is reached, the platform MUST answer
-`429 token_limit_exceeded` with `Retry-After` (seconds). It SHOULD also send `{prefix}limit` naming
-the limit that was hit (`tokensPerMinute` or `tokensPerMonth`). For a monthly quota, `Retry-After`
-is the number of seconds until the period resets.
+Limits are enforced per registration, by a platform component (§8.7 grant rule 6). The platform MAY
+leave the counting to a platform component other than its own gateway, or to an upstream credential
+that is held for the registration or for one of its keys and configured with the grant's limits; a
+platform that forwards over an upstream credential shared by several registrations MUST count
+itself. A limit MAY be enforced on the request after the one that crossed it, so a registration can
+overshoot by at most the requests already in flight. A grant MAY carry the reason
+`limits.platform-only` to say that the platform counts a limit itself and no upstream credential
+mirrors it.
 
-The platform MAY additionally send the de-facto rate-limit headers that OpenAI and Anthropic SDKs
-read; it MUST NOT rely on clients reading them.
+**A registration's limit.** When a limit of the registration is reached, the caller MUST receive
+status `429` with `Retry-After` (seconds) in the surface's native error shape, with the code
+`token_limit_exceeded`, whichever component detected it [D9.7-1, D9.7-2, D9.7-4]. It is the code for
+every limit of the registration, including `requestsPerMinute`. The platform SHOULD also send
+`{prefix}limit` naming the limit that was hit [D9.7-3]: `tokensPerMinute`, `tokensPerMonth` or
+`requestsPerMinute`. Every limit name §8.7 accepts in `requestedLimits` has a `{prefix}limit` value.
+For a monthly quota, `Retry-After` is the number of seconds until the period resets. A refusal by an
+upstream credential that mirrors the registration's monthly limit (a per-credential spend cap) MAY be
+answered as `token_limit_exceeded` with `{prefix}limit: tokensPerMonth`.
+
+**The upstream's limit.** Any other `429` from an upstream means the upstream is throttling the
+platform, not the registration. The platform MUST answer it with status `429`, the upstream's
+`Retry-After` when there is one, and the code `upstream_rate_limited` [D9.7-5], never
+`token_limit_exceeded`. A client retries after `Retry-After` and does not report an exhausted quota.
+
+**The operator's budget.** When the upstream refuses because the operator's account has no credit or
+its budget is spent (typically `402`), no registration has reached a limit of its own. The platform
+MUST answer `503 upstream_budget_exhausted` with `Retry-After` and without `{prefix}limit` [D9.7-6].
+
+**Rate-limit headers.** The platform MAY additionally send the de-facto rate-limit headers that
+OpenAI and Anthropic SDKs read, with values for the registration's own limits; it MUST NOT rely on
+clients reading them. It SHOULD NOT relay an upstream's rate-limit headers when they describe a scope
+wider than the registration, such as the operator's whole account [D9.8-8]: they would tell one
+application how much capacity every other application of the operator has left.
 
 ### 9.8 Data-plane errors
 
@@ -2069,7 +2320,7 @@ typed exception. Clients MUST rely on the HTTP status and the protocol `code`, n
 On `/openai`:
 
 ```json
-{ "error": { "message": "Model 'gpt-4o' is not granted to kundeservice/support-assistant (prod).",
+{ "error": { "message": "Model 'example-large-1' is not granted to kundeservice/support-assistant (prod).",
              "type": "invalid_request_error", "param": "model", "code": "model_not_allowed" } }
 ```
 
@@ -2078,7 +2329,7 @@ On `/anthropic`:
 ```json
 { "type": "error",
   "error": { "type": "permission_error",
-             "message": "model_not_allowed: model 'claude-sonnet' is not granted to udvikling/coding-agent (dev)." } }
+             "message": "model_not_allowed: model 'example-large-1' is not granted to udvikling/coding-agent (dev)." } }
 ```
 
 | Code | Status | OpenAI `type` (RECOMMENDED) | Anthropic `error.type` (RECOMMENDED) | Meaning |
@@ -2089,10 +2340,23 @@ On `/anthropic`:
 | `registration_pending` | 403 | `invalid_request_error` | `permission_error` | Not yet approved |
 | `registration_suspended` | 403 | `invalid_request_error` | `permission_error` | Kill switch |
 | `stage_mismatch` | 403 | `invalid_request_error` | `permission_error` | Credential used against a stage it was not issued for |
-| `token_limit_exceeded` | 429 | `rate_limit_error` | `rate_limit_error` | §9.7 |
+| `token_limit_exceeded` | 429 | `rate_limit_error` | `rate_limit_error` | A limit of the registration was reached (§9.7) |
+| `invalid_request` | 400 | `invalid_request_error` | `invalid_request_error` | The body is not a JSON object the platform can read, or names `model` more than once (§9.4) |
+| `field_not_allowed` | 400 | `invalid_request_error` (`param`: the member) | `invalid_request_error` | A platform-owned member or a model-selecting member with a value the platform does not allow (§9.4, §9.10) |
+| `upstream_rate_limited` | 429 | `rate_limit_error` | `rate_limit_error` | The upstream is throttling the platform, not this registration (§9.7) |
+| `upstream_unavailable` | 502 | `server_error` | `api_error` | The upstream is unreachable, failing, or refuses the platform's own credential (§9.11) |
+| `model_unavailable` | 502 | `server_error` | `api_error` | The model is granted, but the upstream does not serve it now, or served another (§9.4, §9.11) |
+| `upstream_budget_exhausted` | 503 | `server_error` | `overloaded_error` | The operator's upstream account has no credit or budget left (§9.7) |
+| `credential_not_ready` | 503 | `server_error` | `overloaded_error` | The key was minted but is not usable yet (§8.8.1) |
 
 The Anthropic error shape has no `code` member, so the platform MUST begin `error.message` with the
-code followed by a colon.
+code followed by a colon [D9.8-2]. On `/openai` the protocol code is `error.code` [D9.8-1]. An
+answer for any case in the table above carries that case's code; `null` is not a code [D9.8-1]. The `503` answers
+carry `Retry-After` [D9.7-6, D9.8-14].
+
+Each `403` code has a row of its own: `model_not_allowed` [D9.8-3], `registration_suspended`
+[D9.8-4], `boundary_violation` [D9.8-6], `registration_pending` [D9.8-9] and `stage_mismatch`
+[D9.8-10]; a revoked key is `401 invalid_credential` [D9.8-5].
 
 On `/mcp` the native shape has two layers. Refusals **before** the body is accepted as JSON-RPC
 (`400`, `401`, `403`, `405`, `413`, `415`) are `application/problem+json` (§5.5): `401` and `403`
@@ -2101,8 +2365,9 @@ after that is JSON-RPC 2.0: JSON-RPC errors and tool results as defined in §9.9
 protocol code in `data.code` or `_meta`. A platform that cannot reach its own tool-catalog
 component still answers a parsed JSON-RPC request in JSON-RPC, never with an HTTP `502`.
 
-Upstream errors (4xx from the provider for a malformed body, 5xx, overload) SHOULD be passed through
-in the same native shape, with credential and upstream identifiers removed.
+Upstream errors (4xx from the upstream for a malformed body, 5xx, overload) SHOULD be passed through
+in the same native shape [D9.8-7], with upstream identifiers removed (§9.11), except the upstream
+answers §9.11 lists, which the platform answers with codes of its own.
 
 ### 9.9 The MCP surface: `{platform}/mcp` (OPTIONAL)
 
@@ -2251,6 +2516,93 @@ text. Errors that concern access (`tool_not_granted`) are JSON-RPC errors so tha
 them as a refusal; errors a model can act on (approval, upstream trouble) are tool results so that
 the model reads them.
 
+### 9.10 Platform-owned request members
+
+This section and §9.11 apply to `/openai` and `/anthropic` and the model services behind them; tool
+upstreams on `/mcp` are governed by §9.9.
+
+**Why.** The OpenAI and Anthropic APIs, and gateways that extend them, accept request members that
+change where a request is processed, what the upstream keeps afterwards, what the request costs,
+how it is routed, or to whom it is attributed. A caller who can set them can move a registration's
+data out of its boundary, make the upstream store prompts the platform promised not to keep, or
+spend at a price class the operator never agreed to. These choices belong to the platform's grant,
+boundary and contract with the upstream, not to the caller.
+
+A **platform-owned member** (§2.3) is a request body member or header of one of these classes:
+
+| Class | What it changes | Examples (informative) |
+| --- | --- | --- |
+| location | Where inference runs | an inference-region member |
+| retention | What the upstream keeps: stored responses, stored state referenced by id, background results, cache lifetimes | `store`, `background`, `previous_response_id`, `conversation`, `prompt` |
+| price | Price class or capacity commitment | `service_tier`, a fast mode |
+| routing | Model, provider, route, fallback or deployment (also §9.4) | a fallback model list, a gateway's provider options |
+| data access | Makes the upstream fetch data the caller names | a member naming a search index the upstream queries |
+| account | Selects the upstream account, organisation, project or workspace | an organisation or project header |
+| attribution | Names an end user or profile at the upstream | an end-user id, a user-profile id |
+
+§19.17 lists the members known per surface. The platform MUST treat every member listed there for the
+surface it serves, and SHOULD treat any further member it knows its upstream to interpret in one of
+these ways, by these rules [D9.4-8]:
+
+1. **The platform decides the value.** For each such member the platform either sets the value
+   itself, from the grant, the boundary and its contract with the upstream, or accepts a set of
+   values that its policy allows. A value outside that policy MUST be refused with
+   `400 field_not_allowed` naming the member (`error.param` on `/openai`, `"<member>: …"` at the start
+   of the message after the code on `/anthropic`).
+2. **Never silently changed.** The platform MUST NOT drop or rewrite a location, retention, price,
+   routing or data-access *body member* that the caller sent; it refuses it. Headers follow rule 4
+   and §9.4. It MAY add such a
+   member when the caller left it out, because the upstream's default is not what the platform
+   enforces (for example `store: false` where the upstream stores by default). A JSON `null` counts
+   as absent. A member named more than once is refused.
+3. **Attribution.** When the platform itself sets an upstream's attribution member, that member is
+   platform-owned: a caller's value MUST be refused or removed. Removing is allowed here because an
+   attribution value changes nothing about how the request is processed. The value the platform
+   sends MUST name the registration, never a person [D9.4-8], and SHOULD be an opaque reference rather than
+   the project or app id. An attribution member the platform does not set MAY be relayed or removed. Some
+   upstreams bill attribution writes; a platform MAY make them optional.
+4. **Account and attribution headers** that select or name an upstream account, organisation,
+   project, workspace or user profile MUST NOT reach the upstream [D9.4-8]; the upstream account is
+   the platform's. The platform removes them or refuses the request.
+5. **Consistency with the catalogue.** A value the platform sets or allows MUST agree with what the
+   catalogue publishes for the model: a location member with `geography` (§12.3), a retention member
+   with `zeroRetention` (§12.5). An operator's configuration that would contradict the catalogue is
+   a configuration error, not a policy.
+6. `count_tokens` requests are checked like any other, but the platform adds no member to them.
+
+These rules apply in every topology (§4.7). In topology (c) they are part of the configuration the
+control plane writes into the API-management product; a platform that cannot express them there does
+not conform. Nested members, server-side tools and cache lifetimes are not yet covered by §19.17
+(Appendix A, issue 29).
+
+### 9.11 Relaying upstream answers
+
+**Upstream identifiers.** An *upstream identifier* is a value that names something on an upstream's
+side: an upstream model or deployment name (except in `model`, §9.4), an account, organisation,
+project or workspace id, a key id, a key's hash, a masked key, a deployment URL or API base, the
+upstream's request or generation id, the name of the upstream provider or route that served the
+request, and billing or cost members. The platform MUST remove upstream identifiers from error
+bodies it relays [D9.8-11], and SHOULD remove them from successful bodies and from streamed events
+[D9.8-11]. It MAY replace an id with an opaque id of its own in the same shape. Response headers
+follow the allow-list of §9.6 [D9.8-8].
+
+One exception is not a leak and cannot be removed: a member covered by an upstream's signature, such
+as the signature of a Messages thinking block, is relayed unchanged even though it can reveal which
+service produced it, because changing it breaks the next request that sends it back.
+
+**Upstream refusals.** Some upstream answers are about the platform, not the caller. The platform
+MUST NOT relay them as they are:
+
+| The upstream answers | The platform answers |
+| --- | --- |
+| `401` or `403` about the platform's own upstream credential | `502 upstream_unavailable`. The body is not relayed, because it can name the key, and the answer is never `invalid_credential` or another code about the caller's credential: a client would discard a good key [D9.8-12] |
+| that it does not serve the model (an unknown or retired id, a model the operator's plan does not cover, a refusal of the region asked for) | `502 model_unavailable` [D9.8-13]. An upstream that answers an unknown model and a bad credential alike leaves the platform unable to tell them apart; either way the answer is a `502`, never a `401` |
+| `429` | §9.7: `token_limit_exceeded` or `upstream_rate_limited` |
+| no credit or budget left (`402`) | §9.7: `503 upstream_budget_exhausted` |
+| that it refuses the platform's attribution value | `502 upstream_unavailable`; the attribution is the platform's configuration, not the caller's |
+| not at all, or a `5xx` | `502 upstream_unavailable`, or the upstream's `5xx` in the native shape with identifiers removed |
+| another `4xx` about the request body | relayed in the native shape (§9.8) [D9.8-7] |
+
 ---
 
 ## 10. Model Roles and Platform Models
@@ -2261,7 +2613,7 @@ the model reads them.
 | --- | --- | --- | --- |
 | Model role | application team (well-known or own names) | `chat`, `code`, `embed`, `summary` | the app's code and the `model` field |
 | Platform model | platform team, in the catalogue | `chat-eu`, `chat-small-eu`, pinned `chat-eu@2026-12` | grant, catalogue, usage, `GET /models` |
-| Upstream model | provider | a provider deployment name | the platform's own configuration only |
+| Upstream model | provider | a provider deployment name | the platform's own configuration; and the `model` field of answers a platform relays unparsed (§9.4) |
 
 An application names model roles. Its code and configuration are therefore identical against
 production, a twin and a replay platform; only the platform's mapping differs.
@@ -2293,8 +2645,9 @@ name as the model role.
 `roles[].protocols` states what the resolved model MUST speak. A model role requested with
 `anthropic.messages` is granted only if its platform model is reachable over Messages natively, or
 through translation the platform explicitly offers. Otherwise the grant denies it with reason
-`protocol.unavailable`. A platform MUST NOT silently translate a protocol unless it advertises that
-it does.
+`protocol.unavailable`. A platform MUST NOT translate a protocol for a model unless the model's
+catalogue entry lists that protocol in `translated` (§8.3) [D9.1-4]. A client that needs the native
+protocol (for `count_tokens`, beta features or thinking blocks) checks `translated`.
 
 ### 10.4 Client-side catalogue snapshots (informative)
 
@@ -2303,6 +2656,21 @@ protocols, geography, attestation, `deprecatedAfter`, and the last grant's resol
 model roles, boundaries and protocols without a network call. A changed `catalogEtag` means the
 snapshot may be stale; it is not an error. The snapshot is a client artefact and is not part of the
 protocol.
+
+### 10.5 Keeping the catalogue true (RECOMMENDED)
+
+Upstreams retire models, change which models an account's plan covers, and differ by region and
+retention option. A catalogue entry that no longer matches surfaces later as a `502` on someone
+else's request. The platform SHOULD therefore check every catalogue entry against the upstream's own
+model list when its configuration loads, and SHOULD refuse to start, or withdraw the entry, when the
+upstream does not serve the model, does not serve it as the kind or protocol the entry states, or
+does not offer the region or retention the entry publishes. It MUST NOT offer a platform model it
+knows the upstream does not serve [D9.4-2]. Where the upstream publishes lifecycle data (a
+deprecation or retirement date), the platform SHOULD set `deprecatedAfter` from it.
+
+Importing a catalogue from an existing gateway rarely carries everything the protocol needs:
+wildcard entries are patterns, not models, and an entry without a known geography cannot be offered
+under §12.
 
 ---
 
@@ -2351,11 +2719,17 @@ A data boundary is a set of geography tokens:
 | --- | --- |
 | ISO 3166-1 alpha-2 code (`SE`, `DE`, `FR`) | That country |
 | `EU`, `EEA` | Named zones; zone membership is platform knowledge |
-| `global` | No restriction |
+| `global` | In a boundary: no restriction |
+| `unknown` | In a model's `geography` and the served-geography header: the platform does not pin where the request is processed (§12.3) |
 | `local` | The machine or network the platform runs on (twins, replay, local models) |
 
 Tokens are compared case-insensitively. A set A is *within* a set B if every member of A is a
-member of B or of a zone in B. `local` is within no geography but `local` and `global`.
+member of B or of a zone in B. `local` is within no geography but `local` and `global`. `unknown` is
+within no geography but `global`.
+
+Draft 2 used `global` also as a model's geography. As a model geography or a served-geography value,
+`global` MUST be read as `unknown`; platforms SHOULD publish `unknown`. Both are within only a
+boundary that contains `global`, so no grant changes.
 
 ### 12.2 Attestation
 
@@ -2377,11 +2751,21 @@ The platform MUST enforce the boundary:
 2. **At grant.** A request's `dataBoundary` and the project's attestation floor filter model-role
    resolution. Unmeetable means `denied` with a reason.
 3. **On every request.** The served geography MUST be within the registration's boundary, or the
-   request fails with `403 boundary_violation`. It is written to the served-geography header and
-   to usage.
+   request fails with `403 boundary_violation` [D9.8-6]. It is written to the served-geography header
+   and to usage, and it MUST be the location the platform enforced for this request [D9.6-6].
 4. **Fallback never crosses the boundary.** If the platform fails over to a secondary source, it
    MUST pick only one that meets the registration's boundary and attestation floor; otherwise the
    request fails.
+
+5. **What is enforced, not what is advertised.** A model's `geography` MUST list only the places
+   the platform makes the upstream process every request in: by pinning a region on the request,
+   by choosing a deployment that runs only there, or because the upstream runs only there. Where
+   the platform pins nothing, the geography is `["unknown"]`, whatever the upstream's catalogue
+   says; a label in an upstream's model list is a claim by the upstream, not enforcement. When a
+   platform model is served by more than one source, its `geography` is the union of their
+   geographies and its `attestation` the weakest of theirs *(audit)*.
+6. **Location members are the platform's.** A request member that selects where inference runs is
+   platform-owned (§9.10). Its value MUST agree with the model's `geography` [D9.4-8, D9.6-6].
 
 The served-geography header is the platform's own claim. The evidence is the attestation behind
 each source, visible in the catalogue.
@@ -2392,6 +2776,23 @@ Prompts pass through the platform's data plane, so its location counts. `dataBou
 and `dataBoundary.dataPlaneAttestation` MUST state where the data plane runs, and a registration's
 boundary MUST contain it. A platform composed of an API-management data plane or a partner-hosted
 service states that service's location with its own attestation.
+
+A data plane that runs on the caller's own machine (a twin or a replay platform started by a
+developer tool) cannot name a country. It states `dataPlane: ["local"]` with
+`dataPlaneAttestation: "local"`. Prompts do not leave the caller's machine on that hop, so a `local`
+data plane is exempt from the containment rule above; the boundary still applies to every model the
+local platform forwards to.
+
+### 12.5 Data handling (OPTIONAL)
+
+Retention and training use matter to an organisation as much as location. A platform MAY publish the
+catalogue members `zeroRetention` and `noTraining` (§8.3). It MAY publish one as `true` only when,
+for every request to that model, the platform sets the upstream's own control for it on the request
+or the account, or the upstream's terms exclude it and that is recorded as `contractual` attestation
+for the source *(audit)*. Like the geography, the members are the platform's claim, not independent
+evidence. The request members that would undo them (`store`, cache lifetimes) are platform-owned
+(§9.10). An upstream that offers such a control only on a paid plan, or only for some models, is
+checked when the catalogue loads (§10.5).
 
 ---
 
@@ -2445,7 +2846,11 @@ workload tokens, exchanged keys) never carry a person. Usage records hold tokens
 cached input where the upstream reports it) and request counts. The served geography SHOULD be
 recorded.
 
-Cost and pricing are outside this protocol.
+Cost and pricing are outside this protocol. *Informative:* upstreams report cost in different units
+and currencies (cents as decimal strings, euros, credits), their prices are visible to the account's
+administrators only, and their cost reports arrive late. A cost member in `/usage` would therefore
+mislead, and native cost belongs in the platform's administrative tooling. A platform that turns a
+currency budget into a token limit rounds toward fewer tokens and records the price it used.
 
 ### 14.2 GET /usage
 
@@ -2472,9 +2877,21 @@ GET /api/v1/usage?project=kundeservice&stage=prod&from=2026-12-01&to=2026-12-08&
     { "app": "support-assistant", "platformModel": "embed-eu",
       "requests": 5120, "inputTokens": 2201933, "outputTokens": 0 }
   ],
+  "completeThrough": "2026-12-07T21:40:00Z",
   "next": null
 }
 ```
+
+**Completeness.** Token counts can reach the platform late: a platform that relays answers unparsed
+(§4.7) may learn them only from the upstream's own usage report, which has been observed arriving
+from minutes to hours late and in pieces. A report with missing tokens must not look like a cheap
+period.
+
+- `completeThrough` (timestamp, OPTIONAL; SHOULD be sent): the platform holds every token count for
+  requests before this instant [D14-1].
+- `unmeteredRequests` (integer, per row): the number of requests counted in `requests` whose tokens
+  are not included. A platform that cannot meter every request MUST send it on every row where it is
+  not 0 [D14-1].
 
 Visibility: a person sees their own developer usage and project-level aggregates of projects they
 belong to; per-person rows of others are visible only to admins (§18).
@@ -2590,6 +3007,10 @@ Only the v1 API surface is served. Azure SDKs require HTTPS, so this family does
 - A workload gets at most one binding per platform.
 - When the platform URL's host is loopback and the workload runs in a container, the client SHOULD
   rewrite the host to one the container can reach.
+- *Informative.* The binding names a model role, not a model, so the parameters an application sends
+  must suit whichever model the role resolves to. Token-limit parameter names and reasoning budgets
+  differ between models (§9.1); an application that hard-codes one parameter name can break when the
+  platform team moves the role.
 
 | Situation | `AI_URI` | `AI_KEY` | `AI_MODELNAME` |
 | --- | --- | --- | --- |
@@ -2630,8 +3051,11 @@ normative rules for deploying clients are in §8.9.
 | `platform` | L0 – L3 | a production platform; a twin; a partner platform | The full flow: sign-in, registration, approval, credentials |
 
 A platform at level `platform` MUST implement §6, §7.1, §7.5, §8.2–§8.11, §9 except §9.9, §11, §12
-and §14 except §14.3. Governed tools (§8.14–§8.20, §9.9, §14.3) are an optional feature (§16.2),
-so this list is exactly the one of Draft 1 and a Draft 1 platform stays conformant.
+and §14 except §14.3. Governed tools (§8.14–§8.20, §9.9, §14.3) are an optional feature (§16.2).
+The list of sections is the one of Draft 1, but Draft 3 adds requirements inside them (§9.10, §9.11
+and the changes listed in `CHANGELOG.md`), so a Draft 2 platform may need changes to conform. Removing
+a registration (§8.21) is RECOMMENDED, not required. Every level serves §9, so §9.10 and §9.11 bind
+platforms at `inference` and `platform-lite` too.
 
 ### 16.2 Optional features
 
@@ -2646,6 +3070,9 @@ so this list is exactly the one of Draft 1 and a Draft 1 platform stays conforma
 | Recording | project policy | §13.2 |
 | Governed tools | `toolCatalog` and `inference.mcp`; which parts, by `toolCatalog.features` (§19.12) | §8.14–§8.20, §9.9, §14.3 |
 | MCP-native authorization | `mcpOAuth` in `toolCatalog.features`; `inference.mcp.resourceMetadata` | §9.9.1 |
+| Removing a registration | a `204` rather than `405` (RECOMMENDED) | §8.21 |
+| Data-handling claims | `zeroRetention`, `noTraining` in the catalogue | §12.5 |
+| Translated protocols | `translated` in the catalogue | §8.3, §10.3 |
 
 ### 16.3 Client classes
 
@@ -2672,7 +3099,36 @@ arguments and denial; access requests including revision checks, withdrawal and 
 managed entries and take-over; activity without argument values; scope refusals; the 5-second bound
 for grants, removals and disabled connectors; that forged caller-context headers never reach an
 upstream; and that a platform without governed tools answers the new paths with `404`. A suite run
-should leave no state behind on the platform it tests, apart from the activity it caused.
+should leave no state behind on the platform it tests, apart from the activity it caused; it removes
+its registrations with §8.21 where the platform offers it.
+
+Appendix C lists the rows of the data-plane part of the suite with the requirement each one tests. A
+conformance probe written while this protocol was drafted implements most of them; it is not the
+suite. What the suite needs, learned from running that probe against real upstreams and an
+API-management product:
+
+- **Measure at the origin.** The kill switch, revocation and limits are measured on L3 at the
+  platform URL, whichever platform component stands there (§5.2).
+- **Provoke every code.** The suite MUST set up what each row needs: a second stage, so that
+  `stage_mismatch` occurs; a stage with an approval policy, so that `registration_pending` occurs; and
+  a boundary the catalogue cannot serve, so that `boundary_violation` occurs. Without them these rows
+  are never judged.
+- **Pace and separate.** An upstream on a small plan throttles the suite itself. The suite MUST pace
+  its requests, and MUST tell `upstream_rate_limited` from `token_limit_exceeded`, so that upstream
+  throttling is not counted as a limit result, nor as a kill-switch failure.
+- **An inspecting upstream.** Rows marked *--inspect* in Appendix C can only be judged by an upstream
+  that records what reaches it. The suite MAY provide one as a fixture upstream the platform is
+  configured with for the run; rows marked *fixture* also need it to answer on demand (a `401`, a
+  `402`, a `429`, a model it does not serve, a key that is not ready). Against a real upstream those
+  rows are `n/a`, not passes.
+- **Gate on the catalogue.** Rows about a protocol are gated on `models.protocols` and the
+  catalogue, never on the presence of a discovery member.
+- **Build requests per model.** `count_tokens` bodies carry no generation parameters; the
+  token-limit parameter is chosen per model (§9.1).
+- **Count only real comparisons.** A precedence row (D9.2-2) counts only when each of the two
+  headers is accepted on its own; otherwise it is `n/a`.
+- **Never renumber.** Row ids are cited by implementations and reports. A changed requirement keeps
+  its row id; a new requirement gets a new id.
 
 ---
 
@@ -2701,13 +3157,17 @@ personal.
 smuggle a working production credential past approval, and widening an approved grant creates a
 revision rather than taking effect.
 
-**Kill switch.** Suspension is checked on every request with a bounded cache (§8.10). Platforms must
-not rely on identity-provider role removal, which does not revoke issued tokens.
+**Kill switch.** Suspension is checked on every request with a bounded cache (§8.10), by a platform
+component, before the request reaches an upstream. Platforms must not rely on identity-provider role
+removal, which does not revoke issued tokens, nor on deleting the upstream credential, which some
+upstreams apply late and some cannot pause at all.
 
-**Key handling.** Keys are returned once and stored hashed. Keys must be distinguishable from JWTs.
-Deployment keys belong in a secret store; deployment state that may be cached and restored by CI
-jobs (including pull-request jobs) must hold at most a credential id and expiry. All credential
-headers are stripped before the upstream call.
+**Key handling.** Keys are returned once and stored hashed by every platform component that stores
+them. Keys must be distinguishable from JWTs. Deployment keys belong in a secret store; deployment
+state that may be cached and restored by CI jobs (including pull-request jobs) must hold at most a
+credential id and expiry. No credential header of the caller reaches an upstream, and a platform key
+reaches no upstream at all (§5.2, §9.2). An upstream credential kept per platform key is derived or
+encrypted, and dies with its platform key (§8.8.1).
 
 **Workload binding.** One `(issuer, subject)` maps to one registration, and binding requires proof
 of control; otherwise a deployer could bind someone else's workload identity and spend under their
@@ -2740,11 +3200,30 @@ separate administrator step for exactly this reason: with the default `newTools:
 tool the upstream adds later is never published by a wildcard (§8.16.1), and `["*"]` in a grant
 covers only active tools (§8.17).
 
-**Upstream credentials and caller context.** Credential headers never reach an upstream; the
-platform authenticates to upstreams with credentials of its own. The caller-context headers it
-sends (§9.5, §9.9.5) are informational unless the hop from the platform to the upstream is itself
-authenticated, and an upstream MUST NOT authorize on them alone. A caller cannot forge them: the
-platform sets the reserved keys and overrides any value the caller supplied.
+**Upstream credentials and caller context.** Credential headers of the caller never reach an
+upstream; the platform authenticates to upstreams with upstream credentials of its own. A platform
+component may see the caller's platform key, because it is part of the platform (§5.2); that is what
+lets an organisation's API-management product be the origin (§4.7 (c)). The caller-context headers
+the platform sends (§9.5, §9.9.5) are informational unless the hop from the platform to the
+upstream is itself authenticated, and an upstream MUST NOT authorize on them alone. A caller cannot
+forge them: the platform sets the reserved keys and overrides any value the caller supplied.
+
+**Native upstream keys.** A credential an upstream issued and accepts directly is never handed to a
+client (§5.2). A client that held one could call the upstream past every control of the protocol:
+the grant's model scope, the limits, the kill switch, the boundary checks and the attribution. Where
+an upstream can create a key per registration, that key stays inside the platform, and the client
+receives a platform key. Whether a platform could ever hand out a native key, as an explicit grant
+type with its limits declared non-binding, is open (Appendix A, issue 28).
+
+**Platform-owned members.** Request members that choose a region, a retention, a price class, a
+route or an attribution are refused when the caller sets them outside the platform's policy
+(§9.10). Without that, a caller could move a registration's data outside its boundary or out of a
+retention promise while every header still claimed the boundary held.
+
+**Upstream answers are filtered.** Upstreams name their accounts, projects, keys, routes and request
+ids in headers and bodies, and an upstream's `401` can echo the platform's masked key. The platform
+removes these (§9.11) and never relays an upstream's refusal of its own credential as a refusal of
+the caller's (§9.11).
 
 **Approvals are bound to arguments.** An approval binds the caller, the tool and a digest of the
 canonical arguments (§8.20), and is used once. It cannot be replayed for another call, by another
@@ -2775,9 +3254,41 @@ once, revoke their developer keys (Appendix A, issue 22).
 **Transport.** `http` is allowed only on loopback. Twins with `http` URLs therefore cannot be
 reached across a network.
 
-**Upstream secrets.** A platform implementation necessarily holds every provider secret. Partner
-implementations are therefore trusted code; this protocol does not protect against the platform
-itself.
+**Upstream secrets.** A platform implementation necessarily holds every upstream credential, or the
+identity that obtains one. Partner implementations are therefore trusted code; this protocol does not
+protect against the platform itself. Where an upstream accepts federated or managed identity, the
+platform SHOULD use it instead of a stored secret *(audit)*; the details are open (Appendix A,
+issue 36).
+
+**Upstream credential strategies (informative).** How a platform holds its upstream credentials is
+its own choice and is not visible on L3, except through how long a new key takes to become usable
+(§8.8.1) and through the error codes of §9.7 and §9.11. Four strategies are known to work:
+
+| Strategy | What it is | Trade-offs (measured live unless marked *docs*) |
+| --- | --- | --- |
+| shared | One upstream credential for every registration | Simplest. The platform counts every limit itself (§9.7); the upstream's usage and limits are per operator, not per registration |
+| pool | Several upstream credentials, chosen per request | Spreads one account's budget over keys. A credential the upstream refuses (`401`, `402`, a `429` scoped to that key) is skipped for a while; a `429` scoped to the whole account is not retried on another key of the same account, because it would only be refused again |
+| per registration | An upstream credential, or an upstream container such as a project, per registration or per platform key | Lets the upstream separate usage, and sometimes limits and model scope. Upstreams differ widely: one creates keys with a monthly money cap but no model scope and no pause, and allows 20 keys per account; one creates keys inside projects with a spend limit and a model allow-list, but projects can only be archived, not deleted; one cannot create keys at all, only deactivate and reactivate them; *docs:* some bind a key to an identity whose policies decide its scope, and put the container in the request URL |
+| federated | No stored secret; the platform obtains short-lived upstream tokens from an identity it has | Removes the secret, not the need for §9.10 and §9.11 |
+
+**Upstream controls are defence in depth.** An upstream's model allow-list, spend cap or key
+deletion can back up the platform's checks; they cannot replace them (§8.7 rule 6, §8.10). Two traps
+were measured: an empty allow-list can mean "every model", so a platform never creates an upstream
+credential with an empty list; and changing a list reached existing credentials only after more than
+a minute.
+
+**Upstream objects.** A platform that creates objects at an upstream (keys, projects, identities,
+attribution profiles) SHOULD record each by the upstream's own id, SHOULD label it where the upstream
+allows, and SHOULD reconcile its records against the upstream when it starts *(audit)*. It MUST NOT
+adopt an existing upstream object because its name matches *(audit)*: upstream names are not unique,
+and adopting by name can hand one registration another's credential. Some objects cannot be deleted,
+only archived or left orphaned, so a platform plans for their accumulation; §8.21 gives it an event on
+which to release them.
+
+**Upstream administrative credentials.** A credential that manages an upstream's keys or reads its
+usage SHOULD be optional, separate from the credentials used for inference, never used on the data
+plane, and never copied into developer tooling or local configuration that tooling writes. Some
+upstreams' administrative keys cannot call inference at all, which keeps the separation honest.
 
 ---
 
@@ -2788,9 +3299,15 @@ that issues developer keys MUST define a retention period for per-person usage, 
 per-person rows to the person and administrators, and SHOULD aggregate or delete them after the
 retention period.
 
-**Caller context.** `developer` is sent upstream as a header for developer keys. Platforms SHOULD
-send a pseudonymous identifier rather than an e-mail address, and SHOULD NOT send it to upstream
-providers that are not data processors under the platform's agreements.
+**Caller context.** `developer` is sent as a header for developer keys, to platform components,
+replay platforms and upstreams that the operator runs or that are its data processors, and never to
+any other upstream (§9.5). Platforms SHOULD send a pseudonymous identifier rather than an e-mail
+address.
+
+**Attribution to upstreams.** Where a platform uses an upstream's own attribution member (§9.10), the
+value names the registration, never a person, and SHOULD be an opaque reference, so that the
+upstream's reports reveal neither people nor project names. A caller cannot set it, so it cannot be
+used to name a person to a third party.
 
 **Recorded scenarios contain personal data.** A recording client writes real prompts and completions
 to files, usually committed to a source repository. Those prompts routinely contain names, e-mail
@@ -2868,7 +3385,13 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 | `conflict` | 409 | L2 | Duplicate project id |
 | `workload_bound_elsewhere` | 409 | L2 | §8.12 |
 | `revision_changed` | 409 | L2 | §8.10, §8.18, §8.20 |
-| `invalid_request` | 422 on L2; 400, 405, 413, 415 on `/mcp` | L2, L3 (`/mcp`) | Malformed body or identifier; on `/mcp` a refusal before JSON-RPC (§9.9.1) |
+| `invalid_request` | 422 on L2; 400 on `/openai` and `/anthropic`; 400, 405, 413, 415 on `/mcp` | L2, L3 | Malformed body or identifier; on `/openai` and `/anthropic` also a duplicate `model` (§9.4); on `/mcp` a refusal before JSON-RPC (§9.9.1) |
+| `field_not_allowed` | 400 | L3 | A platform-owned or model-selecting member with a value the platform does not allow (§9.4, §9.10) |
+| `upstream_rate_limited` | 429 | L3 | §9.7 |
+| `upstream_budget_exhausted` | 503 | L3 | §9.7 |
+| `credential_not_ready` | 503 | L3 | §8.8.1 |
+| `model_unavailable` | 502 | L3 | §9.4, §9.11 |
+| `upstream_capacity_exhausted` | 503 | L2 | A mint failed because the upstream allows the operator no further credentials (§8.8.1) |
 | `holder_mismatch` | 422 | L2 | §8.8.1 |
 | `deployer_subject_not_exact` | 422 | L2 | §8.11 |
 | `token_limit_exceeded` | 429 | L3 | §9.7 |
@@ -2881,7 +3404,7 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 | `source_type_unsupported` | 422 | L2 | §8.16 |
 | `tool_name_invalid` | 422 | L2 | §8.16.1 |
 | `grant_target_unknown` | 422 | L2 | §8.17, §8.18 |
-| `upstream_unavailable` | 502 on L2; on `/mcp` in a tool result or `data.code` | L2, L3 (`/mcp`) | §8.16.2, §9.9.6 |
+| `upstream_unavailable` | 502 on L2, `/openai` and `/anthropic`; on `/mcp` in a tool result or `data.code` | L2, L3 | §8.8.1, §8.16.2, §9.9.6, §9.11 |
 | `unknown_tool` | — | L3 (`/mcp`, JSON-RPC `data.code`) | §9.9.6 |
 | `tool_not_granted` | — | L3 (`/mcp`, JSON-RPC `data.code`) | §9.9.6 |
 | `approval_required` | — | L3 (`/mcp`, tool result `_meta`) | §9.9.5 |
@@ -2915,6 +3438,9 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 | Code | Meaning |
 | --- | --- |
 | `limits.capped` | A requested limit was reduced to policy |
+| `limits.unsupported` | A requested limit kind is not enforced by this platform and is absent from `limits` (§8.7 rule 6) |
+| `limits.platform-only` | Informational: the platform counts this limit itself; no upstream credential mirrors it (§9.7) |
+| `limits.upstream-shared` | Informational: the upstream throttles the operator's account as a whole; the limits are ceilings, not reservations (§8.7 rule 6) |
 | `boundary.unmeetable` | No model within the boundary for a model role |
 | `attestation.below_floor` | No model meets the attestation floor |
 | `protocol.unavailable` | No model speaks a required protocol |
@@ -2995,6 +3521,41 @@ Connector `newTools` values (§8.16.1), in the same registry:
 
 `inference.mcp.credentials` values are `key` and `bearer`; `workload` is reserved (§6.3).
 
+### 19.17 Platform-owned request members
+
+Members that §9.10 applies to on each surface. Member names are those of the OpenAI API and the
+Anthropic Messages API [OpenAI.API] [Anthropic.Messages]; a platform also applies §9.10 to members a
+gateway or provider adds to these surfaces when it knows them. The *policy* column is an example of
+what a platform may choose, not a requirement.
+
+| Surface | Member | Class | Example policy |
+| --- | --- | --- | --- |
+| `openai.responses` | `store` | retention | `false`, added when absent (the upstream may store by default) |
+| `openai.responses` | `background` | retention | only `false` |
+| `openai.responses` | `previous_response_id`, `conversation`, `prompt` | retention | refused: they read state stored at the upstream, shared by every registration on the upstream credential |
+| `openai.chat`, `openai.responses` | `service_tier` | price | `auto` or `default` |
+| `openai.chat` | `store` | retention | only `false` |
+| `openai.chat` | `data_sources` (an extension of one provider's Chat Completions) | data access | refused: the upstream would query an index or database the caller names |
+| `openai.chat`, `openai.responses` | `user`, `safety_identifier` | attribution | platform-owned only when the platform sets them (§9.10 rule 3) |
+| `anthropic.messages` | `inference_geo` | location | set by the platform from the model's `geography`; any other value refused |
+| `anthropic.messages` | `speed` | price | only the standard speed |
+| `anthropic.messages` | `service_tier` | price | `auto` or `standard_only` |
+| `anthropic.messages` | `user_profile_id` | attribution | refused |
+| all | headers `openai-organization`, `openai-project`, `anthropic-workspace-id` | account | never relayed |
+| `anthropic.messages` | header `anthropic-user-profile-id` | attribution | refused or removed |
+
+Further values by registration. A gateway's routing members (fallback model lists, provider order,
+provider options) are of class routing and fall under §9.4 whatever their names.
+
+### 19.18 Data-plane response headers
+
+| Header | Value | Reference |
+| --- | --- | --- |
+| `{prefix}project`, `{prefix}app`, `{prefix}stage` | The registration charged | §9.6 |
+| `{prefix}limit` | `tokensPerMinute`, `tokensPerMonth` or `requestsPerMinute` | §9.7 |
+| `{prefix}model` | The platform model the request resolved to | §9.4 |
+| `{prefix}token-count` | `estimate` | §9.1 |
+
 ---
 
 ## 20. References
@@ -3061,17 +3622,22 @@ their current recommendation.
    and seeds* (`selfServiceProjects: false`).
 8. **Developer keys off disk**. Should a stage advertise `cacheDeveloperKeys: false` for
    strict organisations, so clients mint per start? *Recommended: yes.*
-9. **Anthropic-to-OpenAI translation**. Should translation be advertised in discovery
-    (for example a `translation` flag per protocol) so clients can see it? *Recommended: native
-    protocols only, until there is a concrete need for translation.*
-10. **Third-party adoption and the conformance suite**. The suite (§16.4) should exist before
-    third parties implement the protocol.
+9. **Anthropic-to-OpenAI translation**. *Closed in Draft 3 by the catalogue member `translated`
+    (§8.3, §10.3).* Platforms built against Draft 2 showed that a translating gateway is common, not
+    rare, and that clients need to know, because `count_tokens`, beta headers and thinking blocks
+    depend on it. Translation is now advertised per model and protocol rather than in discovery.
+10. **Third-party adoption and the conformance suite**. Draft 3 states what the suite needs (§16.4)
+    and lists its data-plane rows (Appendix C). Still open: who publishes and maintains the suite,
+    and whether its inspecting fixture upstream should itself be specified, so that every
+    implementation can be configured with the same one.
 11. **MCP surface.** *Closed in Draft 2 by §9.9.* Draft 1 reserved `inference.mcp` and
     `{platform}/mcp` without specifying them. Draft 2 specifies the surface as an optional feature,
     governed by the tool catalog (§8.14–§8.20), with `inference.mcp` advertising it (§6.3).
 12. **Caller-context prefix.** RFC 6648 discourages `x-` prefixes. Should a neutral default (for
     example `ai-platform-`) be RECOMMENDED? The prefix is advertised in discovery, so a platform can
-    choose another without breaking clients.
+    choose another without breaking clients. Draft 3 settled the other half of this question, to
+    whom the headers go (§9.5): the operator's own components and processors, and replay
+    platforms; `developer` never to anyone else. Only the prefix remains open.
 13. **Tier management.** Tiers are platform configuration and invisible to the protocol except as
     effective policy. A platform hosted by another organisation may need an L2 tier API.
 14. **App ownership transfer.** §8.6 says the owner transfers an app record to another deployer
@@ -3122,6 +3688,62 @@ their current recommendation.
     could create a project of that name and mint developer keys in it. The default `holder:
     "deployment"` keeps such developer keys from matching, but selectors with `holder` `developer`
     or `*` remain exposed. Should selectors bind to an immutable project identifier instead?
+    A review of a tool-gateway implementation against Draft 2 reached the same point: the gateway
+    cannot see projects, so it cannot refuse a selector that names an unknown one.
+28. **Native upstream keys as a grant type.** §5.2 forbids handing a client an upstream's own key,
+    because the client could then bypass the grant, the limits, the kill switch and the attribution.
+    An organisation may still want it for a tool that only speaks to the provider directly. Should
+    an explicit grant type `native` exist? Its preconditions would be at least: the grant's limits
+    are declared non-binding, revoking or suspending the registration deletes the upstream key, the
+    platform states that per-request attribution and boundary checks are lost, and approval is
+    required. *Recommended: not in 1.0.*
+29. **Request members not yet covered.** §19.17 lists top-level members only. Members that affect
+    retention or location but sit deeper or come from tools are not covered: cache lifetimes
+    (top-level and nested in content blocks), `include` options that return stored data, hosted
+    server-side tools in `tools[]` (web search, code execution, MCP servers the upstream calls),
+    container and MCP-server members, and `metadata`. A platform can pin top-level ones today
+    (§9.10). Should §19.17 grow a syntax for nested members and tool types, and which of them
+    should be platform-owned by default?
+30. **Upstreams not yet measured.** The upstream strategies of §17 were drawn from four providers
+    measured live, an API-management product and a routing proxy. Upstreams whose keys inherit the
+    policies of an identity, whose container id sits in the request path, or whose budgets are set
+    per model and container rather than per key fit the strategies on paper. They should be run
+    before 1.0, and §9.7, §9.11, §12.5 and §17 revisited if one shows a refusal or a data-handling
+    control the text does not name.
+31. **Best-effort grants.** A grant is all or nothing per model role (§8.7 rule 1). Should a request
+    be able to say `bestEffort`, so that the platform grants the model roles it can and denies the
+    others, instead of the client issuing one request per model role?
+32. **Shape consistency on L2.** Projects are created with `POST` (§8.5) and apps with `PUT` (§8.6);
+    and `POST /projects` answers `409 conflict` for an id that exists but is not visible to the caller,
+    which reveals that it exists, while `GET` answers `404` (§8.4). Should project creation be a `PUT`,
+    and should `409` be limited to ids the caller can see?
+33. **One model-entry shape.** `GET /models` on L2 (§8.3) and `GET {openai}/models` on L3 (§9.3) list
+    models in different shapes. Should L3 entries carry an optional `ai_platform` object with the
+    catalogue members, so a client needs one parser?
+34. **Test hooks.** Implementations that offer a test-only way to approve a device-flow sign-in
+    without a person make automated suites possible. Should the protocol name such a hook, so that
+    suites can rely on it, or keep it implementation-defined and require that it never be enabled on
+    a platform whose `platform.instance` is `prod`?
+35. **A person token without the delegated scope on `/mcp`.** §9.2 makes a three-segment value that
+    is not a person token `401 invalid_credential`, including a valid token from the right issuer
+    that lacks the develop scope. RFC 6750 §3.1 answers insufficient scope with `403`, and at least
+    one implementation answers `403 scope_required` there. Which should it be? *Recommended:
+    `403 scope_required` for a token that is valid but lacks the scope, `401` for everything else.*
+36. **Keyless upstream credentials.** §17 recommends federated or managed identity toward upstreams
+    that accept it. Some upstreams need an administrative step at the provider (creating a service
+    identity and a federation rule) that only an organisation administrator can perform. Should the
+    protocol say anything about how a platform reports that its upstream credential is federated, for
+    example as attestation?
+37. **Sign-in endpoints in discovery when sign-in is not brokered.** Clients currently obtain the
+    device and token endpoints from the issuer's metadata when `auth.brokered` is false, and MUST
+    ignore them in discovery (§6.4 rule 4). That is an anti-spoofing rule: a discovery document from
+    a cloned repository cannot send a person to a look-alike sign-in page. Implementations asked for
+    the endpoints to be always present, for clients without an OIDC library. *Recommended: keep rule
+    4; a client that needs the endpoints fetches the issuer's metadata.*
+38. **Relaxing the same-origin rule.** Letting a client call an upstream gateway directly, with the
+    platform as control plane only, was considered and not proposed (Appendix D): it would move every
+    requirement of §9 to a party that does not implement the protocol. Topology (c) (§4.7) now has a
+    live run behind it; whether it removes the reason to ask is open.
 
 ## Appendix B. Diagrams (informative)
 
@@ -3196,8 +3818,8 @@ Narrowing a grant takes effect at once and needs no approval.
                           (12 h at dev; reused until 1/3 of its life is left)
 
  deployment key:  mint ──▶ staged ──commit──▶ live ──▶ expired | revoked
-                     │       (valid on L3 once            │
-                     │        the grant is active)        └── replaced key revoked after keyOverlap
+                     │       (valid on L3 from readyAt    │
+                     │        once the grant is active)   └── replaced key revoked after keyOverlap
                      └── deploy failed: no commit; the old key keeps working
 ```
 
@@ -3207,8 +3829,93 @@ Narrowing a grant takes effect at once and needs no approval.
   app code            grant (per registration)      platform catalogue          model source
   model: "chat"  ───▶ chat → chat-eu           ───▶ chat-eu = deployment   ───▶ provider's own
                       (boundary EU checked here)     in Sweden, attested        identifier
-                                                     "discovered"               (never exposed)
+                                                     "discovered"               (not part of the
+                                                                                 protocol, §9.4)
 ```
 
 The application only ever sees the model role. The operator can point `chat` at another platform
 model; on stages that require approval that change is logged and may need approval (§8.7 rule 5).
+
+## Appendix C. Conformance rows
+
+The rows of the data-plane part of the conformance suite (§16.4), with the requirement each one
+tests. A row id is `D` followed by the section it tests and a sequence number. Ids are stable: a
+changed requirement keeps its id, and a new one gets a new id (§16.4). *Method*: **plain** rows run
+against any platform URL; **--inspect** rows need an upstream that records what reaches it;
+**fixture** rows need an upstream that also answers on demand. Against a real upstream, --inspect
+and fixture rows are `n/a`. *Draft 3*: what changed since the rows were first written against
+Draft 2.
+
+| Row | Level | Method | Requirement | Draft 3 |
+| --- | --- | --- | --- | --- |
+| D6.3-1 | MUST | plain | `inference.anthropic` is present if and only if a catalogue model lists `anthropic.messages` (§6.3) | new |
+| D8.21-1 | SHOULD | plain | Removing a registration answers `204`, after which its keys are `401` within 10 s; or the platform answers `405` (§8.21) | new |
+| D9.1-1 | MUST | plain | No data-plane path redirects (§9.1) | |
+| D9.1-2 | MUST | plain | `count_tokens` is served; for a model whose `translated` lists `anthropic.messages`, an estimate is accepted (§9.1) | gated on the catalogue, not on discovery |
+| D9.1-3 | MUST | --inspect | `anthropic-version` and `anthropic-beta` reach the upstream unchanged (§9.1) | |
+| D9.1-4 | MUST | fixture | A protocol is translated only for a model whose `translated` lists it (§10.3) | new |
+| D9.2-1 | MUST | plain | A key is accepted in every header the applicable `keyHeaders` lists (§9.2, §6.3) | per surface when a surface has its own `keyHeaders` |
+| D9.2-2 | MUST | plain | With different values in two credential headers, `Authorization` is used (§9.2) | counts only when each header is accepted on its own; otherwise `n/a` |
+| D9.2-3 | MUST | plain | An unknown key is `401 invalid_credential` (§9.2) | |
+| D9.2-4 | MUST | --inspect | No credential header of the caller reaches the upstream (§9.2) | |
+| D9.2-5 | MUST | plain | `keyHeaders` (global and per surface) lists exactly the header names the origin accepts: every listed one works, an unlisted credential header does not (§6.3) | new |
+| D9.2-6 | MUST | --inspect | Exactly one credential reaches the upstream, and it is not the platform key, nor a credential the client could use at the upstream itself (§5.2, §9.2) | new |
+| D9.3-1 to D9.3-3 | MUST | plain | `GET {openai}/models` answers the caller's grant, nothing more (§9.3) | |
+| D9.3-4 | MUST | plain | `GET {anthropic}/v1/models` answers in the Anthropic list shape (§9.3) | gated on the catalogue, not on discovery |
+| D9.3-5, D9.3-6 | MUST | plain | It is limited to Messages models and honours `limit` (§9.3) | |
+| D9.4-1 to D9.4-3 | MUST | plain | Model resolution: a granted role resolves, a granted platform model passes, anything else is `403 model_not_allowed` (§9.4); no advertised model is unserved (§10.5) | |
+| D9.4-4, D9.4-5 | SHOULD | plain | The response's `model` is the value the caller sent, streamed and not (§9.4) | also pass when `{prefix}model` carries the resolved platform model (D9.4-9) |
+| D9.4-6 | MUST | plain | A body with a duplicate `model` member is `400 invalid_request` (§9.4) | new |
+| D9.4-7 | MUST | plain, --inspect | A model-selecting body member (a fallback list, provider options) is `400 field_not_allowed`; a model-selecting header does not change the served model (§9.4) | new |
+| D9.4-8 | MUST | plain, --inspect | Members of §19.17 with a value outside the platform's policy are `400 field_not_allowed`; attribution members are refused or never reach the upstream; account headers never reach the upstream; a location value agrees with the catalogue (§9.10, §12.3) | new |
+| D9.4-9 | SHOULD | plain | When the response's `model` differs from what was sent, `{prefix}model` carries the resolved platform model (§9.4) | new |
+| D9.4-10 | SHOULD / MUST | fixture | A served model that differs from the one asked for is `502 model_unavailable`; a stream on which the mismatch is found after relaying began ends with an error event (§9.4) | new |
+| D9.5-1 to D9.5-3 | MUST | --inspect | Reserved keys and context keys are sent, and a caller's reserved key is overridden (§9.5) | only toward an upstream configured as the operator's own or its processor; `n/a` otherwise |
+| D9.5-4 | MUST | --inspect | `developer` does not reach an upstream that is not the operator's own or its processor (§9.5) | new |
+| D9.6-1 to D9.6-5 | MUST | plain | The geography and registration headers are on every successful answer, `GET models`, Messages and streams (§9.6) | |
+| D9.6-6 | MUST | plain | The geography header is within the model's catalogue `geography`, and `unknown` when that is `["unknown"]` (§9.6, §12.3) | new |
+| D9.7-1 | MUST | plain | A reached limit is `429 token_limit_exceeded`, whichever component counted (§9.7) | covers limits held by an upstream credential |
+| D9.7-2 | MUST | plain | With `Retry-After` in seconds (§9.7) | |
+| D9.7-3 | SHOULD | plain | And `{prefix}limit` naming the limit (§9.7) | |
+| D9.7-4 | MUST | plain | A reached `requestsPerMinute` is `429 token_limit_exceeded` with `{prefix}limit: requestsPerMinute` when the header is sent (§9.7) | new |
+| D9.7-5 | MUST | fixture | An upstream `429` on a shared credential is `429 upstream_rate_limited`, never `token_limit_exceeded` (§9.7) | new |
+| D9.7-6 | MUST | fixture | An upstream `402` is `503 upstream_budget_exhausted` with `Retry-After` and without `{prefix}limit` (§9.7) | new |
+| D9.8-1 to D9.8-3 | MUST | plain | Native error shapes with the protocol code; `model_not_allowed` on both surfaces (§9.8) | |
+| D9.8-4 | MUST | plain | A suspended registration is `403 registration_suspended` within 10 s (§8.10) | requests are paced, and an `upstream_rate_limited` answer is retried, not judged |
+| D9.8-5 | MUST | plain | A revoked key is `401 invalid_credential` within 10 s (§8.8.3) | as D9.8-4 |
+| D9.8-6 | MUST | plain | `boundary_violation` (§12.3) | narrowed: the suite sets up a boundary the catalogue cannot serve |
+| D9.8-7 | SHOULD | fixture | An upstream `4xx` about the body is relayed in the native shape (§9.8) | |
+| D9.8-8 | SHOULD | plain | Relayed response headers are within the allow-list of §9.6, and no rate-limit header describes a wider scope than the registration (§9.6, §9.7) | rescoped from a list of known upstream header names to an allow-list |
+| D9.8-9 | MUST | plain | A pending registration's key is `403 registration_pending` (§8.7) | new, split from D9.8-6 |
+| D9.8-10 | MUST | plain | A key used against another stage is `403 stage_mismatch` (§9.8) | new, split from D9.8-6 |
+| D9.8-11 | MUST / SHOULD | fixture | Error bodies (MUST) and successful bodies and events (SHOULD) carry none of the upstream identifiers the fixture planted (§9.11) | new |
+| D9.8-12 | MUST | fixture | An upstream `401` or `403` is `502 upstream_unavailable`, its body is not relayed, and it is never `invalid_credential` (§9.11) | new |
+| D9.8-13 | MUST | fixture | A granted model the upstream does not serve is `502 model_unavailable` (§9.11) | new |
+| D9.8-14 | MUST / SHOULD | plain, fixture | A minted key is usable from `readyAt` (or at once); before that it is `503 credential_not_ready` (SHOULD) or `401`; a mint whose upstream credential cannot be created is not `201` (§8.8.1) | new |
+| D9.8-15 | MUST | --inspect, fixture | After suspension or revocation, no request of the credential reaches the upstream; after revocation, an upstream credential kept for the key is deleted or deactivated within 10 s (§8.8.1, §8.10) | new |
+| D14-1 | SHOULD / MUST | plain, fixture | `/usage` carries `completeThrough`; rows carry `unmeteredRequests` when not every request was metered (§14.2) | new |
+
+Requirements marked *(audit)* in the text are not observable from outside the platform; they are
+checked by reviewing the implementation.
+
+## Appendix D. Considered and not adopted (informative)
+
+Building platforms against Draft 2 raised these changes; each was considered for Draft 3 and not
+adopted, mostly because the text already handled it. They are listed so that they are not reopened
+without new evidence.
+
+| Proposal | Why not |
+| --- | --- |
+| Extend §9.8 from headers to error bodies | Bodies were already in scope. The gap was the definition of an upstream identifier, now in §9.11 |
+| State that the 10-second bound of §8.10 applies to the whole deployment | It already bound "the platform"; §5.2 now says explicitly that it applies at the platform URL, whichever component answers |
+| Allow a mint to fail when the upstream credential cannot be created | Nothing forbade a failed mint. Draft 3 goes further: a mint whose key cannot become usable MUST fail (§8.8.1) |
+| Say something about exchanged keys (§7.4) and upstream credentials | An exchanged key is an ordinary L3 key; nothing to add |
+| Let the platform choose key values for an upstream's sake | Already allowed: `keyPrefix` may be null and the prefix is a SHOULD |
+| Require paging on the model lists | Only `limit` is required (§9.3) |
+| Route by platform-model names identical to the upstream's, to fix the response's `model` | An upstream that answers with a dated snapshot name defeats it (§9.4) |
+| Require the geography header on errors | §9.6 requires it on success and leaves errors open; no conflict |
+| Require the cached-token split in usage | §14.1 says "where the upstream reports it" |
+| A metadata convention for imported catalogues | Useful, but it belongs with the import tool; §5.4's identifier rule and §10.5 do the protocol's part |
+| One data plane per business unit by path | §5.2 routes by credential, not by path. A choice, not an omission |
+| Relax the same-origin rule (§5.2, §6.4) so that clients call an upstream gateway directly | It would move every requirement of §9 to a party that does not implement the protocol and remove what §6.4 relies on. Topology (c) (§4.7) gets most of the benefit without it (Appendix A, issue 38) |
+| Make upstream credential strategy a protocol requirement | It is not observable on L3 and varies by upstream (§17, informative) |

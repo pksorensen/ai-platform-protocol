@@ -11,9 +11,10 @@ platform URL, and find everything else from there:
 | **L2 control plane** | Under `/api/v1`: an application is registered, *requests* models per stage, and the platform *grants* them under policy, with approval where the stage needs it. Keys are minted, staged and committed. |
 | **L3 data plane** | Fixed paths compatible with the OpenAI API and the Anthropic Messages API, so unmodified SDKs and tools work against the platform. |
 
-Status: **Draft 2, 2026-12-12, published for comment.** Draft 2 adds optional
-governed tools: a tool catalog granted to groups and served on one MCP endpoint
-(see `CHANGELOG.md`). No implementation is
+Status: **Draft 3, 2026-12-14, published for comment.** Draft 3 defines what an
+upstream is and what the platform must do at that boundary: platform-owned request
+members, filtered upstream answers, truthful limits and geography, and when a new key
+is usable. It is not purely additive (see `CHANGELOG.md`). No implementation is
 conforming yet. Paths, member names and identifiers may change before 1.0 is final.
 The open questions are listed in Appendix A of the specification.
 

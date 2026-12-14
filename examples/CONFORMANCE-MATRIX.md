@@ -45,6 +45,13 @@ values on a local machine.
 17. **anthropic fake · full**: stand-in for the Messages API (`WithAnthropic`), one shared key; Messages-only model.
 18. **anthropic fake · passthrough**: same.
 19. **foundry-apim · gateway as origin**: design and policy files only; needs a real API Management instance. **NOT RUN.**
+    *Later (2026-12-13):* this column was run live, against a real API Management instance in front of
+    Foundry, from [09-foundry-apim](dotnet/09-foundry-apim): MUST 19 pass, 2 fail (D9.2-1: one key header
+    per API; D9.3-4: `/anthropic` advertised but not deployed), 11 N-A; SHOULD 3 pass, 2 fail (D9.4-4 and
+    D9.4-5: the response carries the upstream's dated model name). D9.7-1 to D9.7-3 pass through the
+    gateway's own token-limit policy. D9.2-2 passed only vacuously (no second header was accepted). The
+    cells below still say NOT RUN: they have not been filled in from that run yet. Draft 3 (§4.7, §6.3,
+    §8.8.1, §9.4, §9.7) is written against the live result.
 20. **foundry-apim · platform in front (passthrough)**: same. **NOT RUN.**
 
 ## Matrix

@@ -311,6 +311,13 @@ keeping the usage.
 
 ### F22. An organisation's own gateway as the platform origin. PLAUSIBLE (none), NOT RUN
 
+*Update 2026-12-13: run live* (topology c, [09-foundry-apim](dotnet/09-foundry-apim)): MUST 19 pass / 2 fail /
+11 N-A, SHOULD 3 pass / 2 fail. The paper predictions held: one key header per API (stricter than predicted:
+`api-key` did not work either), the dated-snapshot `model`, and the token-limit `429` mapping, which passed.
+Still not tested: `Authorization` precedence (D9.2-2 passed vacuously) and the monthly-quota `403`. New keys
+took 2 to 15 s to become usable and revoked keys were refused after 2 to 8.3 s. Draft 3 §4.7, §6.3, §8.8.1
+and §9.2 take these in.
+
 §5.2 lets any component stand at the origin as long as the paths are served there, so an API gateway the
 organisation already runs could route `/api/v1` to a small control plane and `/openai` and `/anthropic`
 straight to the model service. We wrote policy files for that with Azure API Management in front of
