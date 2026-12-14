@@ -25,7 +25,7 @@ the Foundry emulator it routes to, above the block.)
 | [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
 | [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
 | [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution on, `chat-fast` only) | not yet | not yet |
-| [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | compiled, not run | not yet | not yet |
+| [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | probe passed in all three modes; smoke clients not yet (`max_tokens`) | not yet | not yet |
 | [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | works (shared, free tier; see its README) | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
@@ -53,7 +53,8 @@ registration; a user profile per registration is the separation instead. Its REA
 platform mint every key it uses: in the default `registration` mode it creates one project (`aipp-test-example-12`)
 with the catalogue as its model allow-list and one service account per registration whose key carries a monthly hard
 spend limit, so the example needs only an admin key (`openai-admin-key`; `shared` mode needs `openai-key` instead).
-It has been compiled, not run: the kit's own live test ran `registration` and `pool` against OpenAI. The smoke
+On 2026-12-13 the conformance probe ran against OpenAI in `registration`, `pool` and `shared` in a row on one
+`.local/` (MUST 20 pass, 0 fail in each), and the platform cleaned up the accounts a mode flip left behind. The smoke
 clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
 for that; the conformance probe sends no output limit on the OpenAI path and is the way to try it. Its README has the details.
 
@@ -62,8 +63,9 @@ the model makers; the platform stays the only issuer of per-person keys, holds o
 pool of them, removes a caller's gateway routing options and the gateway's routing metadata, and checks every model
 against the gateway's public catalogue at start. There is no key per registration: minting AI Gateway keys needs a
 Vercel account access token. Its catalogue is free-tier models (`openai/gpt-5-mini`, `mistral/mistral-small`,
-`mistral/mistral-embed`), which answered `200` when called directly at the gateway; the example has been compiled,
-not run. Its README has the details.
+`mistral/mistral-embed`), which answered `200` when called directly at the gateway. It was run in `shared` mode:
+the conformance probe's only fails were the free tier's 5 requests a minute, and each of those rows passed when
+paced by hand. `pool` mode was not run. Its README has the details.
 
 09 runs locally like 01. Its point is `aspire deploy`, which needs an Azure resource group and costs money while
 it stands (API Management Basic v2 alone is about $0.27 an hour); `aspire publish` and an `az deployment group
@@ -245,6 +247,20 @@ marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-k
 AppHosts only), or in the dashboard when Aspire asks. 07 in TypeScript and Go looks only at the environment
 to decide whether a keyed upstream joins. The provider key reaches only the platform; clients only ever hold an
 `aip_` platform key (§9.2).
+
+Ports of the .NET AppHosts (platform from `Program.cs`, the rest from `Properties/launchSettings.json`):
+
+| Example | Platform | Dashboard | OTLP | Resource service |
+| --- | --- | --- | --- | --- |
+| 01–08 | 7701–7708 (04 also the Foundry emulator on 7714) | 177N0 | 177N1 | 177N2 |
+| 09-foundry-apim | 7770 | 7771 | 7772 | 7773 |
+| 10-hetzner | 7778 | 7779 | 7776 | 7775 |
+| 11-anthropic | 7771 | 7772 | 7773 | 7770 |
+| 12-openai | 7776 | 7774 | 7775 | 7778 |
+| 13-vercel | 7773 | 7774 | 7772 | 7779 |
+
+01–08 can run side by side. 09–13 share the range 7770–7779 and overlap: **run one of them at a time**. The
+pairs that share no port are 09 with 10, 09 with 12, 10 with 11, and 11 with 12; 13 overlaps every other one. Port 7777 is used by none of them.
 
 The platform keeps its state (projects, keys, usage) under `.local/` in the example's directory. Delete it
 for a clean start.
