@@ -173,6 +173,17 @@ values on a local machine.
 - **D9.8-7 N-A** (columns 1): the upstream accepted a chat request without messages
 - **D9.8-7 N-A** (columns 17, 18): no probed model speaks openai.chat
 
+
+Column 19 (live API Management in front of Foundry, 2026-12-13), reasons only:
+
+- **D9.2-1 FAIL**: only `Authorization` was accepted; `x-api-key` and `api-key` answered 401 (one key header per API)
+- **D9.3-4 FAIL**: `GET {anthropic}/v1/models` answered 404: `anthropic.messages` advertised but not deployed
+- **D9.4-4, D9.4-5 FAIL** (SHOULD): the response and the stream carry the upstream's dated model name
+- **D9.1-2, D9.6-4, D9.8-2 N-A**: no probed model speaks anthropic.messages
+- **D9.1-3, D9.2-4, D9.5-1, D9.5-2, D9.5-3 N-A**: needs --inspect (what the upstream received)
+- **D9.3-6 N-A**: fewer than two models to limit
+- **D9.8-4 N-A**: needs a second user or --admin-token
+- **D9.8-6 N-A**: not provoked: needs a boundary the catalogue cannot serve, an approval policy and a second stage
 ## Examples 10–13: live and emulated
 
 The matrix above is the thin-platform harness against stand-ins. This section is the numbered examples 10 to 13

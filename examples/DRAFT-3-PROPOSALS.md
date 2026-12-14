@@ -112,8 +112,9 @@ swapped. Column 5 only, against a stand-in. It contradicts §9.2 and §17 as wri
 
 ### (c) The organisation's existing gateway as the origin: designed, NOT RUN
 
-*Update 2026-12-13: since run live; see the status table at the top and FINDINGS F22. The paragraphs below
-are the record from before the run.*
+*Update 2026-12-13: since run live (column 19 of the matrix; FINDINGS F22, now CONFIRMED). The paragraphs
+below are the record from before the run. Draft 3 keeps topology (c) with stated caveats (§4.7) and one
+logged exception to the hash rule for its retrievable keys (§8.8.1, Appendix A issue 40).*
 
 An API gateway the organisation already operates is the platform origin. It routes `/.well-known` and
 `/api/v1` to a small control plane and sends `/openai` and `/anthropic` straight to the model service.
@@ -202,7 +203,7 @@ the caller's key is the gateway's subscription key and the gateway *is* the edge
 whether a gateway the operator runs is "an upstream" or part of the platform.
 
 **Evidence.** D9.2-4 FAIL in column 5 by construction (M, A). Not run against real LiteLLM. The three
-passages and the lost-key consequence are in F16; topology (c) is F22 (none).
+passages and the lost-key consequence are in F16; topology (c) is F22 (run live since; CONFIRMED).
 
 **Proposed text**, a new paragraph at the end of §5.2:
 
