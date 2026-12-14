@@ -91,6 +91,7 @@ The settings, in `appsettings.json` or the environment (`OpenAI__UpstreamKeys=po
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `OpenAI:Emulated` | `false` | `true`: the kit's OpenAI organisation emulator instead of OpenAI; no secret is asked for |
 | `OpenAI:UpstreamKeys` | `registration` | `registration`, `pool` or `shared` |
 | `OpenAI:ProjectName` | `aipp-test-example-12` | the project the platform creates for `pool` and `registration` |
 | `OpenAI:SpendLimitUsd` | `1.00` | monthly hard limit in USD on each key the platform mints (registration: when no price applies) |
@@ -100,11 +101,38 @@ The settings, in `appsettings.json` or the environment (`OpenAI__UpstreamKeys=po
 | `OpenAI:CleanUp` | `false` | `shared` mode: also ask for `openai-admin-key`, so service accounts of an earlier run are deleted |
 | `OpenAI:Instance` | derived | what marks this platform's service accounts (`aipp-{instance}-…`) |
 | `Example:PlatformPort` | `7776` | where the platform listens |
+| `Example:OpenAIPort` | `7772` | emulated only: where the OpenAI emulator listens |
 
-## Running
+## Run without keys
+
+`OpenAI:Emulated=true` puts the kit's OpenAI organisation emulator behind the platform instead of OpenAI: no
+organisation, no secret, nothing to pay, and nothing created in a real organisation. The emulator brings a project
+key and an admin key, so no parameter asks for a secret, and the key-mode switch works the same way: in
+`registration` and `pool` mode the platform creates its project, service accounts and keys at the emulator.
+
+```sh
+export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
+cd examples/dotnet/12-openai
+OpenAI__Emulated=true aspire start              # registration mode; the platform on 7776, the emulator on 7772
+AIP_PROBE_SETTLE=2 dotnet run --project $AGENTICS_AI_KIT_SOURCE/tests/AIPlatform.ConformanceProbe -- \
+  http://localhost:7776 --admin-user anders.berg@tangkraft.test --models chat-fast
+aspire stop
+```
+
+`OpenAI__Emulated=true OpenAI__UpstreamKeys=pool aspire start` (or `shared`) tries another mode. The emulator refuses
+`max_tokens` on these models with the same `400` as OpenAI, so the smoke clients fail there too (see below).
+
+The emulator and its hosting package (`Agentics.Extensions.Aspire.OpenAIOrganization`) are in the kit's branch `feat/ai-upstreams` and not in a
+release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
+`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
+instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
+as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+
+## Running against OpenAI
 
 The options overload `WithOpenAI(key, o => …)` is not in a kit release yet: build against a source checkout of the
-kit that has it (branch `feat/openai`).
+kit that has it (branch `feat/ai-upstreams`,
+which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/openai`).
 
 **Starting this example in `pool` or `registration` mode creates a real OpenAI project and service accounts in the
 organisation of the admin key.** Use an organisation where that is acceptable.
@@ -122,7 +150,8 @@ aspire stop
 Another mode: `OpenAI__UpstreamKeys=pool aspire start` (or `shared`), or change `appsettings.json`.
 
 Ports: the platform on 7776 (`Example__PlatformPort` moves it), the dashboard on 7774, OTLP on 7775 and the resource
-service on 7778. These overlap example 10's ports, so 12 cannot run at the same time as 10; it can run beside 11.
+service on 7778. These overlap example 10's ports, so 12 cannot run at the same time as 10; it can run beside 11, but not when
+either is emulated (12's emulator takes 11's dashboard port 7772, and 11's takes 12's dashboard port 7774).
 The dashboard, OTLP and resource-service ports are in `Properties/launchSettings.json`; edit them there to move them.
 
 **The smoke clients do not work against this example yet.** They send `max_tokens` on Chat Completions, and OpenAI's
@@ -201,3 +230,16 @@ minted keys) was deleted, and the organisation's only other project was unchange
 or organisation id appeared in a probe output, an emulator or CLI log, or the dashboard database. The kit's own live
 test (`tests/AIPlatform.Emulator.Tests/OpenAILiveTests.cs`) covers minting, the model allow-list, a one-cent spend
 limit, Responses and embeddings, a retired model as `502`, suspend and resume, and pool rotation.
+
+### Emulated
+
+On 2026-12-14, emulated (`OpenAI__Emulated=true`) against the kit's `feat/ai-upstreams` branch, one mode at a time:
+
+| Mode | Conformance probe, `--models chat-fast` | .NET smoke client | At the emulator |
+| --- | --- | --- | --- |
+| `registration` | MUST 20 pass, 0 fail, 12 n-a; SHOULD 5 pass | 7 of 9: both chat calls `400` on `max_tokens`, as against OpenAI | project `aipp-test-example-12`, 4 service accounts (the smoke client's registration and the probe's three) |
+| `pool` | MUST 20 pass, 0 fail, 12 n-a; SHOULD 5 pass | 7 of 9, the same two | the same project, 2 service accounts |
+| `shared` | MUST 20 pass, 0 fail, 12 n-a; SHOULD 5 pass | 7 of 9, the same two | no project created |
+
+Every probe row has the same result as the live runs above. The process listening on 7772 was the OpenAI
+emulator in each run.

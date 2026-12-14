@@ -101,19 +101,46 @@ In `appsettings.json` or the environment (`Anthropic__UpstreamKeys=pool`):
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `Anthropic:Emulated` | `false` | `true`: the kit's Anthropic emulator instead of Anthropic; no secret is asked for |
 | `Anthropic:UpstreamKeys` | `shared` | `shared` or `pool` |
 | `Anthropic:PoolSize` | `1` | pool only: how many further keys, read from `anthropic-key-1` … `anthropic-key-N` |
 | `Anthropic:Attribution` | `true` | a user profile per registration |
 | `Anthropic:AdminKey` | `false` | also ask for `anthropic-admin-key`, for usage, cost, rate limits and pool key status |
 | `Anthropic:ReferencePrefix` | `aipreg_` | the start of each user profile's `reference_id` (the rest is an opaque hash) |
 | `Anthropic:Instance` | derived | the `aip-platform` metadata value that marks this platform's user profiles |
+| `Example:AnthropicPort` | `7774` | emulated only: where the Anthropic emulator listens |
 
 A secret is asked for only by the setting that uses it.
 
-## Running
+## Run without keys
+
+`Anthropic:Emulated=true` puts the kit's Anthropic emulator behind the platform instead of the Anthropic API: no
+account, no secret, nothing to pay. The emulator brings an API key, an admin key and one seeded key per pool member,
+so no parameter asks for a secret. Both switches work as against Anthropic: `pool` spreads requests over the
+emulator's key and `PoolSize` seeded ones, and attribution makes one user profile per registration at the emulator.
+
+```sh
+export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
+cd examples/dotnet/11-anthropic
+Anthropic__Emulated=true aspire start           # shared mode, attribution on; the platform on 7771, the emulator on 7774
+dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7771
+aspire stop
+```
+
+`Anthropic__Emulated=true Anthropic__UpstreamKeys=pool Anthropic__PoolSize=2 aspire start` tries the pool. Calls
+cost nothing here, so `AIP_MODELS` is not needed.
+
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Anthropic`) are in the kit's branch `feat/ai-upstreams` and not in a
+release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
+`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
+instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
+as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+
+## Running against Anthropic
 
 The options overload `WithAnthropic(key, a => …)` is not in a kit release yet: build against a source checkout of
-the kit that has it (branch `feat/anthropic`).
+the kit that has it (branch `feat/ai-upstreams`,
+which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/anthropic`).
 
 ```sh
 export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
@@ -176,3 +203,16 @@ key, and the kit's conformance probe (`AIP_PROBE_SETTLE=10 … --admin-user ande
   Anthropic's own 400 and did not replace the platform's profile.
 - No `sk-ant-` string and no part of the key appeared in the probe output or in the emulator's logs. The profiles were
   deleted afterwards.
+
+### Emulated
+
+On 2026-12-14, emulated (`Anthropic__Emulated=true`) against the kit's `feat/ai-upstreams` branch, attribution on,
+one mode at a time:
+
+| Mode | .NET smoke client | Conformance probe, `--models chat-fast` | At the emulator |
+| --- | --- | --- | --- |
+| `shared` | 8 of 8 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | 4 user profiles (the smoke client's registration and the probe's three), one key |
+| `pool`, `PoolSize=2` | 8 of 8 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | 4 user profiles; requests spread over 3 keys (the emulator's own and 2 pool keys) |
+
+Every probe row has the same result as the live runs above. The process listening on 7774 was the Anthropic
+emulator in each run.

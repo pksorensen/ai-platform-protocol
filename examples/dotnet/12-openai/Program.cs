@@ -1,8 +1,9 @@
 // 12 · OpenAI, with the platform holding the keys at OpenAI
-// Needs: dotnet user-secrets set Parameters:openai-admin-key ...   (an organisation admin key; pool and registration)
-//        dotnet user-secrets set Parameters:openai-key ...         (a project API key; shared mode only)
+// Without keys: OpenAI__Emulated=true aspire start   (the kit's OpenAI organisation emulator; no account, no secret)
+// With keys:   dotnet user-secrets set Parameters:openai-admin-key ...   (an organisation admin key; pool and registration)
+//              dotnet user-secrets set Parameters:openai-key ...         (a project API key; shared mode only)
 // Key mode: OpenAI:UpstreamKeys = registration (default) | pool | shared, in appsettings.json or as
-//   OpenAI__UpstreamKeys=pool in the environment. See README.md for what each mode does at OpenAI.
+//   OpenAI__UpstreamKeys=pool in the environment; the same toggle works emulated. See README.md.
 // Run: aspire start    Then: the conformance probe in README.md (the smoke clients send max_tokens, which OpenAI's
 //   current chat models refuse; see README.md).
 using System.Globalization;
@@ -26,13 +27,8 @@ var mode = openai["UpstreamKeys"] ?? "registration";
 decimal? Usd(string setting) => string.IsNullOrWhiteSpace(openai[setting]) ? null : decimal.Parse(openai[setting]!, CultureInfo.InvariantCulture);
 var spendLimit = Usd("SpendLimitUsd") ?? 1.00m;
 
-// A project key is asked for only in shared mode; pool and registration mint their own keys with the admin key.
-IResourceBuilder<ParameterResource>? openaiKey = mode == "shared" ? builder.AddParameter("openai-key", secret: true) : null;
-ai.WithOpenAI(openaiKey, (OpenAIOptions o) =>
+void OpenAI(OpenAIOptions o)
 {
-    // The admin key is asked for only when the platform mints keys. OpenAI:CleanUp=true asks for it in shared mode
-    // too: the platform then deletes the service accounts it made in an earlier pool or registration run.
-    o.AdminKey = mode == "shared" && !openai.GetValue("CleanUp", false) ? null : builder.AddParameter("openai-admin-key", secret: true);
     o.UpstreamKeys = mode switch
     {
         "shared" => OpenAIUpstreamKeys.Shared,
@@ -49,7 +45,32 @@ ai.WithOpenAI(openaiKey, (OpenAIOptions o) =>
         .Add("chat-fast", "gpt-6.1-terra")
         .Add("chat", "gpt-6.2-sol")
         .Embeddings("embed", "text-embedding-3-small"));
-});
+}
+
+if (openai.GetValue("Emulated", false))
+{
+    // OpenAI:Emulated=true: the kit's OpenAI organisation emulator instead of OpenAI. It brings a project key and an
+    // admin key, so no parameter here asks for a secret, and in pool and registration mode the platform creates its
+    // project, service accounts and keys at the emulator.
+    var emulator = builder.AddOpenAIOrganization("openai").RunAsEmulator(e =>
+    {
+        e.WithPort(builder.Configuration.GetValue("Example:OpenAIPort", 7772));
+        if (Kit.OpenAIEmulator is { } project) e.FromSource(project);
+    });
+    ai.WithOpenAIOrganization(emulator, OpenAI);
+}
+else
+{
+    // A project key is asked for only in shared mode; pool and registration mint their own keys with the admin key.
+    IResourceBuilder<ParameterResource>? openaiKey = mode == "shared" ? builder.AddParameter("openai-key", secret: true) : null;
+    ai.WithOpenAI(openaiKey, (OpenAIOptions o) =>
+    {
+        // The admin key is asked for only when the platform mints keys. OpenAI:CleanUp=true asks for it in shared mode
+        // too: the platform then deletes the service accounts it made in an earlier pool or registration run.
+        o.AdminKey = mode == "shared" && !openai.GetValue("CleanUp", false) ? null : builder.AddParameter("openai-admin-key", secret: true);
+        OpenAI(o);
+    });
+}
 // ------------------------------------------------------------------------
 
 builder.Build().Run();

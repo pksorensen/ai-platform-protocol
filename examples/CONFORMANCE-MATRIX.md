@@ -165,3 +165,75 @@ values on a local machine.
 - **D9.8-6 N-A** (columns 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18): not provoked: needs a boundary the catalogue cannot serve, an approval policy, and a second stage
 - **D9.8-7 N-A** (columns 1): the upstream accepted a chat request without messages
 - **D9.8-7 N-A** (columns 17, 18): no probed model speaks openai.chat
+
+## Examples 10–13: live and emulated
+
+The matrix above is the thin-platform harness against stand-ins. This section is the numbered examples 10 to 13
+themselves, started with `aspire start` from `examples/dotnet/<nn>` and probed with the kit's probe
+(`--admin-user anders.berg@tangkraft.test`, the model in brackets; `AIP_PROBE_SETTLE=10` live, `2` emulated). **Live** is the run against
+the real service recorded in the example's README (2026-12-13/14). **Emulated** is `<Name>__Emulated=true` against
+the kit's upstream emulators on 2026-12-14 (kit branch `feat/ai-upstreams`, 99ffc33), no key and no network call
+outside the machine. Cells are MUST pass / fail / n-a, then SHOULD pass / fail.
+
+| Example | Mode | Live | Emulated | Emulated rows vs live |
+| --- | --- | --- | --- | --- |
+| 10-hetzner (`chat-eu`) | `shared` | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
+| 10-hetzner | `pool` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live |
+| 10-hetzner | `registration` | not run from the example | 26 / 0 / 6; 5 / 0 | as `shared` live |
+| 11-anthropic (`chat-fast`) | `shared`, attribution on | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
+| 11-anthropic | `pool` (live 1 key, emulated 2) | 26 / 0 / 6; 5 / 0 | 26 / 0 / 6; 5 / 0 | identical |
+| 12-openai (`chat-fast`) | `registration` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
+| 12-openai | `pool` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
+| 12-openai | `shared` | 20 / 0 / 12; 5 / 0 | 20 / 0 / 12; 5 / 0 | identical |
+| 13-vercel (`chat-fast`) | `shared`, free-tier limit | 23 / 3 / 6; 4 / 1 | 23 / 3 / 6; 4 / 1 | identical, the same four rate-limit rows |
+| 13-vercel | `shared`, emulator's paid plan | none (a free-tier account) | 26 / 0 / 6; 5 / 0 | D9.7-1, D9.7-3, D9.8-4, D9.8-5 pass |
+| 13-vercel | `pool`, emulator's paid plan | not run (one key) | 26 / 0 / 6; 5 / 0 | as the line above |
+
+"Identical" is a row-by-row comparison of the emulated probe output with the saved output of the live run (all 37
+rows). 10's `pool` and `registration` are compared with its live `shared` run, the only live run of 10. 12 has six more n-a rows than the others because its catalogue has no
+model on Messages; the rest of the n-a rows in every example need `--inspect` or a second stage, which a real
+provider cannot show. In the free-tier row of 13 the probe ran a minute after the smoke client, so the
+smoke client did not use up the probe's budget.
+
+Emulated, row by row:
+
+| ID | Level | Requirement | 10 shared | 10 pool | 10 registration | 11 shared | 11 pool | 12 registration | 12 pool | 12 shared | 13 shared, free tier | 13 shared, paid plan | 13 pool, paid plan |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| D9.1-1 | MUST | §9.1 no data-plane path redirects | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.1-2 | MUST | §9.1 POST {anthropic}/v1/messages/count_tokens is served | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.1-3 | MUST | §9.1 anthropic-version and anthropic-beta reach the upstream unchanged | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.2-1 | MUST | §9.2 a key is accepted in every header of credentials.keyHeaders | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.2-2 | MUST | §9.2 with different values in two credential headers, Authorization is used | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.2-3 | MUST | §9.2 an unknown key is 401 invalid_credential | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.2-4 | MUST | §9.2 no credential header of the caller reaches the upstream | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.3-1 | MUST | §9.3 GET {openai}/models answers in the OpenAI list shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.3-2 | MUST | §9.3 it has one entry per granted role and per granted platform model | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.3-3 | MUST | §9.3 it has nothing beyond the grant | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.3-4 | MUST | §9.3 GET {anthropic}/v1/models answers in the Anthropic list shape | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.3-5 | MUST | §9.3 it is limited to models reachable over anthropic.messages | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.3-6 | MUST | §9.3 it honours the limit query parameter | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.4-1 | MUST | §9.4 a granted model role resolves | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.4-2 | MUST | §9.4 a granted platform model passes | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.4-3 | MUST | §9.4 anything else is 403 model_not_allowed | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.4-4 | SHOULD | §9.4 the response's model is the value the caller sent | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.4-5 | SHOULD | §9.4 the same in a streamed response | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.5-1 | MUST | §9.5 project, app, stage and developer are sent upstream | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.5-2 | MUST | §9.5 the registration's context keys are sent upstream | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.5-3 | MUST | §9.5 a reserved key the application supplied is overridden | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.6-1 | MUST | §9.6 a successful response carries the geography header | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.6-2 | MUST | §9.6 and {prefix}project, {prefix}app, {prefix}stage of the registration | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.6-3 | MUST | §9.6 so does GET models | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.6-4 | MUST | §9.6 so does a successful response on the Anthropic surface | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.6-5 | MUST | §9.6 so does a streamed response | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.7-1 | MUST | §9.7 a reached limit is 429 token_limit_exceeded | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | PASS | PASS |
+| D9.7-2 | MUST | §9.7 with Retry-After in seconds | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.7-3 | SHOULD | §9.7 and {prefix}limit naming the limit | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | PASS | PASS |
+| D9.8-1 | MUST | §9.8 an error on /openai is {error:{message,type,code}} with the protocol code | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.8-2 | MUST | §9.8 an error on /anthropic is {type:error,error:{type,message}} and message begins with the code | PASS | PASS | PASS | PASS | PASS | N-A | N-A | N-A | PASS | PASS | PASS |
+| D9.8-3 | MUST | §9.8 model_not_allowed is 403 on both surfaces | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.8-4 | MUST | §9.8 a suspended registration is 403 registration_suspended (§8.10) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | PASS | PASS |
+| D9.8-5 | MUST | §9.8 a revoked key is 401 invalid_credential within 10 s (§8.8.3) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | PASS | PASS |
+| D9.8-6 | MUST | §9.8 boundary_violation, registration_pending, stage_mismatch | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A |
+| D9.8-7 | SHOULD | §9.8 an upstream 4xx is passed through in the surface's native shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| D9.8-8 | SHOULD | §9.8 no response header identifies the upstream | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+

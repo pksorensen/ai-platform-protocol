@@ -12,36 +12,43 @@ the Foundry emulator it routes to, above the block.)
 
 ## Status
 
-| Example | What it shows | .NET | TypeScript | Go |
-| --- | --- | --- | --- | --- |
-| [01-fake-llm](dotnet/01-fake-llm) | A scripted model inside the platform: no key, no network | works | works | works |
-| [02-openai](dotnet/02-openai) | OpenAI behind the platform; the boundary widened to `US` | needs key | needs key | needs key |
-| [03-vercel-ai-gateway](dotnet/03-vercel-ai-gateway) | A routing gateway: `global` geography; one model on both OpenAI and Messages | needs key | needs key | needs key |
-| [04-foundry](dotnet/04-foundry) | Foundry (emulated): an upstream key per platform key, mirrored | works | not yet | not yet |
-| [05-scaleway](dotnet/05-scaleway) | Scaleway Generative APIs (EU) | needs key | needs key | needs key |
-| [06-hetzner](dotnet/06-hetzner) | Hetzner Inference API (EU) | needs key | needs key | needs key |
-| [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | works | works |
-| [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | not yet | not yet |
-| [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | not yet | not yet |
-| [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | not yet | not yet |
-| [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution on, `chat-fast` only) | not yet | not yet |
-| [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | probe passed in all three modes; smoke clients not yet (`max_tokens`) | not yet | not yet |
-| [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | works (shared, free tier; see its README) | not yet | not yet |
+| Example | What it shows | .NET | Emulated (no key) | TypeScript | Go |
+| --- | --- | --- | --- | --- | --- |
+| [01-fake-llm](dotnet/01-fake-llm) | A scripted model inside the platform: no key, no network | works | needs none | works | works |
+| [02-openai](dotnet/02-openai) | OpenAI behind the platform; the boundary widened to `US` | needs key | no | needs key | needs key |
+| [03-vercel-ai-gateway](dotnet/03-vercel-ai-gateway) | A routing gateway: `global` geography; one model on both OpenAI and Messages | needs key | no | needs key | needs key |
+| [04-foundry](dotnet/04-foundry) | Foundry (emulated): an upstream key per platform key, mirrored | works | yes: the Foundry emulator | not yet | not yet |
+| [05-scaleway](dotnet/05-scaleway) | Scaleway Generative APIs (EU) | needs key | no | needs key | needs key |
+| [06-hetzner](dotnet/06-hetzner) | Hetzner Inference API (EU) | needs key | no | needs key | needs key |
+| [07-multi-provider](dotnet/07-multi-provider) | Several upstreams behind one catalogue, routed per model | works | needs none (keyed upstreams optional) | works | works |
+| [08-litellm](dotnet/08-litellm) | A LiteLLM proxy between the platform and a provider: one virtual key in the proxy per platform key | needs key | no | not yet | not yet |
+| [09-foundry-apim](dotnet/09-foundry-apim) | `aspire deploy` to Azure: API Management as the origin, Foundry behind it, the control plane on Container Apps | not yet deployed | locally, like 01 | not yet | not yet |
+| [10-hetzner](dotnet/10-hetzner) | Hetzner with the platform holding the keys: one shared token, a pool, or one per registration | works (`shared` mode) | works: `Hetzner__Emulated=true`, all three modes | not yet | not yet |
+| [11-anthropic](dotnet/11-anthropic) | Anthropic with the platform holding the keys: one shared key or a pool of Console-made keys, a user profile per registration | works (`shared` mode, attribution on, `chat-fast` only) | works: `Anthropic__Emulated=true`, `shared` and `pool` | not yet | not yet |
+| [12-openai](dotnet/12-openai) | OpenAI with the platform holding the keys: one key per registration with a hard spend limit (default), a pool, or one shared key; only an admin key needed | probe passed in all three modes; smoke clients not yet (`max_tokens`) | probe passed: `OpenAI__Emulated=true`, all three modes; smoke 7 of 9 (`max_tokens`, as live) | not yet | not yet |
+| [13-vercel](dotnet/13-vercel) | Vercel AI Gateway as the upstream: one shared gateway key or a pool, the catalogue checked at start, the caller unable to steer the gateway; free-tier models | works (shared, free tier; see its README) | works: `Vercel__Emulated=true`, `shared` and `pool`; the probe needs `Vercel__EmulatorPaidPlan=true` | not yet | not yet |
 
 - **works**: started with `aspire start`, and the .NET, TypeScript and Go smoke clients passed against it (one
   exception: 04 was smoke-tested with the .NET client only).
 - **needs key**: compiles (.NET `dotnet build`, TypeScript `tsc`, Go `go vet`) but has not been run, because
   it calls a paid API. Give it a key and it is expected to work the same way; that has not been proven.
+- **Emulated (no key)**: the example has a switch that puts the kit's emulator of its upstream behind the
+  platform, so it runs with no account and no secret. 10–13 were run that way on 2026-12-14 against the kit's
+  `feat/ai-upstreams` branch with the .NET smoke client (not the TypeScript and Go ones) and the conformance probe,
+  with the same probe result row by row as their live runs where one exists ([CONFORMANCE-MATRIX.md](CONFORMANCE-MATRIX.md#examples-1013-live-and-emulated)). Each README's
+  "Run without keys" is the first way to start it.
 - **not yet**: the Foundry emulator's hosting integration (04) and the LiteLLM verbs (08) are not exported to
   TypeScript and Go AppHosts yet.
 
-10 needs a kit checkout with the Hetzner options overload (branch `feat/hetzner`). It was run in its `shared` mode
+10 needs a kit checkout with the Hetzner options overload and the Hetzner emulator (branch `feat/ai-upstreams`; the
+live run below was on `feat/hetzner`). It was run in its `shared` mode
 against Hetzner: the conformance probe passed every MUST it could judge on `chat-eu`, and the .NET, TypeScript and
 Go smoke clients passed 11 of 11 (they give reasoning models 1024 output tokens and read the first `text` block on
 Messages; with 40 tokens and the first block they failed on empty text). Its README has the details. Its
 `pool` and `registration` modes mint inference tokens at Hetzner and were not run from the example.
 
-11 needs a kit checkout with the Anthropic options overload (branch `feat/anthropic`). It was run in `shared` mode
+11 needs a kit checkout with the Anthropic options overload and the Anthropic emulator (branch `feat/ai-upstreams`; the
+live run below was on `feat/anthropic`). It was run in `shared` mode
 with attribution on against the Anthropic API, and the .NET, TypeScript and Go smoke clients each passed 8 of 8 with
 `AIP_MODELS=chat-fast` (one OpenAI chat call through Anthropic's compatibility endpoint and one Messages call, both
 on Haiku). The conformance probe passed 26 MUSTs with 0 fails in shared mode with attribution on and off and in a
@@ -49,7 +56,8 @@ pool of one key. The
 Anthropic API cannot create keys, so there is a shared key or a pool of keys made in the Console, and no key per
 registration; a user profile per registration is the separation instead. Its README has the details.
 
-12 needs a kit checkout with the OpenAI options overload (branch `feat/openai`). OpenAI's Admin API lets the
+12 needs a kit checkout with the OpenAI options overload and the OpenAI emulator (branch `feat/ai-upstreams`; the
+live run below was on `feat/openai`). OpenAI's Admin API lets the
 platform mint every key it uses: in the default `registration` mode it creates one project (`aipp-test-example-12`)
 with the catalogue as its model allow-list and one service account per registration whose key carries a monthly hard
 spend limit, so the example needs only an admin key (`openai-admin-key`; `shared` mode needs `openai-key` instead).
@@ -58,7 +66,8 @@ On 2026-12-13 the conformance probe ran against OpenAI in `registration`, `pool`
 clients do not pass against it yet, because they send `max_tokens` and OpenAI's current chat models answer `400`
 for that; the conformance probe sends no output limit on the OpenAI path and is the way to try it. Its README has the details.
 
-13 needs a kit checkout with the Vercel options overload (branch `feat/vercel`). Vercel holds the relationships with
+13 needs a kit checkout with the Vercel options overload and the Vercel emulator (branch `feat/ai-upstreams`; the
+live run below was on `feat/vercel`). Vercel holds the relationships with
 the model makers; the platform stays the only issuer of per-person keys, holds one AI Gateway key (`vercel-key`) or a
 pool of them, removes a caller's gateway routing options and the gateway's routing metadata, and checks every model
 against the gateway's public catalogue at start. There is no key per registration: minting AI Gateway keys needs a
@@ -204,11 +213,15 @@ export AGENTICS_AI_KIT_SOURCE=/path/to/kit      # .NET: project references; all:
 ```
 
 `aspire.config.json` names its integrations under `packages`, as a NuGet version or a path to a `.csproj`,
-and takes no variables, so `use-kit.sh` rewrites that one value. The committed value, `0.4.0`, is a
+and takes no variables, so `use-kit.sh` rewrites those values: every `Agentics.Extensions.Aspire.<Name>` entry
+becomes the version or the kit's `src/Aspire.Hosting.<Name>/Aspire.Hosting.<Name>.csproj`. The committed value, `0.4.0`, is a
 placeholder for a kit release that does not exist yet; the TypeScript and Go AppHosts have only been run
 against a source checkout. Run `./use-kit.sh --nuget <version>` to go back before committing. Once the kit is
-released, .NET users pass `-p:AgenticsAiKitVersion=<version>` instead, and the platform emulator runs from
-its container image (also not yet tried).
+released, .NET users pass `-p:AgenticsAiKitVersion=<version>` instead: `dotnet/Directory.Build.props` then takes
+`Agentics.Extensions.Aspire.AI` and `.Foundry` plus the four upstream packages 10–13 use (`.Hetzner`,
+`.Anthropic`, `.OpenAIOrganization`, `.VercelAIGateway`) from NuGet, and the platform and upstream emulators run
+from their container images. No such release exists yet: on 2026-12-14 10–13 (and 01) compiled against the kit
+packed locally as `0.4.0-local.1`, but were not run that way, because the emulator images are not published.
 
 ### .NET
 
@@ -239,7 +252,8 @@ aspire stop
 ```
 
 Each example's platform listens on `http://localhost:77NN` (NN is the example number; 09 uses 7770, 10 uses
-7778, 11 uses 7771, 12 uses 7776 and 13 uses 7773) in every language, so any client works against any AppHost. Keys for 02, 03, 05, 06, 08, 10, 11, 12 and 13 are Aspire parameters
+7778, 11 uses 7771, 12 uses 7776 and 13 uses 7773) in every language, so any client works against any AppHost. 10–13 need no key with `<Name>__Emulated=true` (`Hetzner`, `Anthropic`, `OpenAI`,
+`Vercel`); without it, keys for 02, 03, 05, 06, 08, 10, 11, 12 and 13 are Aspire parameters
 marked secret (`openai-key`, `vercel-ai-gateway-key`, `scaleway-key`, `hetzner-key`; 08 also `litellm-master`; 10 also
 `hetzner-api-token` in its `pool` and `registration` modes; 11 `anthropic-key`; 12 `openai-admin-key` in its `pool` and
 `registration` modes, `openai-key` in `shared`; 13 `vercel-key`, and `vercel-key-2` … in `pool`): set them as
@@ -250,17 +264,18 @@ to decide whether a keyed upstream joins. The provider key reaches only the plat
 
 Ports of the .NET AppHosts (platform from `Program.cs`, the rest from `Properties/launchSettings.json`):
 
-| Example | Platform | Dashboard | OTLP | Resource service |
-| --- | --- | --- | --- | --- |
-| 01–08 | 7701–7708 (04 also the Foundry emulator on 7714) | 177N0 | 177N1 | 177N2 |
-| 09-foundry-apim | 7770 | 7771 | 7772 | 7773 |
-| 10-hetzner | 7778 | 7779 | 7776 | 7775 |
-| 11-anthropic | 7771 | 7772 | 7773 | 7770 |
-| 12-openai | 7776 | 7774 | 7775 | 7778 |
-| 13-vercel | 7773 | 7774 | 7772 | 7779 |
+| Example | Platform | Dashboard | OTLP | Resource service | Upstream emulator (emulated only) |
+| --- | --- | --- | --- | --- | --- |
+| 01–08 | 7701–7708 (04 also the Foundry emulator on 7714) | 177N0 | 177N1 | 177N2 | |
+| 09-foundry-apim | 7770 | 7771 | 7772 | 7773 | |
+| 10-hetzner | 7778 | 7779 | 7776 | 7775 | 7770 (inference), 7771 (management) |
+| 11-anthropic | 7771 | 7772 | 7773 | 7770 | 7774 |
+| 12-openai | 7776 | 7774 | 7775 | 7778 | 7772 |
+| 13-vercel | 7773 | 7774 | 7772 | 7779 | 7775 |
 
-01–08 can run side by side. 09–13 share the range 7770–7779 and overlap: **run one of them at a time**. The
-pairs that share no port are 09 with 10, 09 with 12, 10 with 11, and 11 with 12; 13 overlaps every other one. Port 7777 is used by none of them.
+01–08 can run side by side. 09–13 share the range 7770–7779 and overlap: **run one of them at a time**. Against the
+real services, the pairs that share no port are 09 with 10, 09 with 12, 10 with 11, and 11 with 12; 13 overlaps every
+other one. Emulated, every pair overlaps. Port 7777 is used by none of them.
 
 The platform keeps its state (projects, keys, usage) under `.local/` in the example's directory. Delete it
 for a clean start.

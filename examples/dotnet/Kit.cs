@@ -12,4 +12,13 @@ internal static class Kit
 
     /// <summary>The Foundry emulator's project (example 04).</summary>
     public static string? FoundryEmulator => Source is null ? null : Path.Combine(Source, "src", "Foundry.Emulator", "Foundry.Emulator.csproj");
+
+    /// <summary>The upstream emulators of 10-13, for <c>RunAsEmulator(e => e.FromSource(...))</c>. Null from NuGet: the
+    /// emulator then runs from its container image.</summary>
+    public static string? HetznerEmulator => Project("Hetzner.Emulator");
+    public static string? AnthropicEmulator => Project("Anthropic.Emulator");
+    public static string? OpenAIEmulator => Project("OpenAIOrganization.Emulator");
+    public static string? VercelEmulator => Project("VercelAIGateway.Emulator");
+
+    private static string? Project(string name) => Source is null ? null : Path.Combine(Source, "src", name, name + ".csproj");
 }

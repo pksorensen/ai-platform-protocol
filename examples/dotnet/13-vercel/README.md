@@ -121,11 +121,14 @@ The settings, in `appsettings.json` or the environment (`Vercel__UpstreamKeys=po
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `Vercel:Emulated` | `false` | `true`: the kit's AI Gateway emulator instead of Vercel; no secret is asked for |
+| `Vercel:EmulatorPaidPlan` | `false` | emulated only: lift the emulator's free-tier limit of 5 requests a minute per model |
 | `Vercel:UpstreamKeys` | `shared` | `shared` or `pool` |
 | `Vercel:PoolSize` | `2` | pool mode: keys in the pool, `vercel-key` plus `vercel-key-2` … `vercel-key-N`; at least 2 |
 | `Vercel:Attribution` | `false` | send the registration id as `ai-reporting-user` |
 | `Vercel:UnknownModels` | `error` | `warn`: start even when a model id is not in Vercel's catalogue |
 | `Example:PlatformPort` | `7773` | where the platform listens |
+| `Example:VercelPort` | `7775` | emulated only: where the AI Gateway emulator listens |
 
 ## EU instead of global
 
@@ -147,10 +150,36 @@ ai.WithVercelAIGateway(vercelKey, (VercelOptions v) =>
 This variant has not been run through the platform; the kit's tests cover a pinned model being granted under an EU
 boundary on its stand-in gateway.
 
-## Running
+## Run without keys
+
+`Vercel:Emulated=true` puts the kit's AI Gateway emulator behind the platform instead of Vercel: no account, no
+secret, no credit. The emulator brings its default key and one seeded key per pool member, so no parameter asks for
+a secret, and its catalogue has this example's three models, so the check at start passes. Like a free-tier
+account it allows 5 requests a minute per model; `Vercel:EmulatorPaidPlan=true` lifts that, which the conformance
+probe needs to pass every row.
+
+```sh
+export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
+cd examples/dotnet/13-vercel
+Vercel__Emulated=true aspire start              # shared mode, free tier; the platform on 7773, the emulator on 7775
+dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7773
+aspire stop
+```
+
+`Vercel__Emulated=true Vercel__EmulatorPaidPlan=true Vercel__UpstreamKeys=pool aspire start` tries the pool without
+the rate limit.
+
+The emulator and its hosting package (`Agentics.Extensions.Aspire.VercelAIGateway`) are in the kit's branch `feat/ai-upstreams` and not in a
+release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
+`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
+instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
+as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+
+## Running against Vercel
 
 The options overload `WithVercelAIGateway(key, (VercelOptions v) => …)` is not in a kit release yet: build against
-a source checkout of the kit that has it (branch `feat/vercel`).
+a source checkout of the kit that has it (branch `feat/ai-upstreams`,
+which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/vercel`).
 
 ```sh
 export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
@@ -217,3 +246,18 @@ The kit's own live test (`tests/AIPlatform.Emulator.Tests/VercelLiveTests.cs`) r
 against the real gateway on a free-tier account the same day: chat, streamed chat, a streamed Responses call and a
 Messages call answering `200`, a plan-restricted model as `502`, the admin report with the real credits, and no key
 or `x-vercel-id` in any answer.
+
+### Emulated
+
+On 2026-12-14, emulated (`Vercel__Emulated=true`) against the kit's `feat/ai-upstreams` branch, one setting at a
+time:
+
+| Mode | .NET smoke client | Conformance probe, `--models chat-fast` | At the emulator |
+| --- | --- | --- | --- |
+| `shared`, free-tier limit on | 10 of 10 | MUST 23 pass, 3 fail, 6 n-a; SHOULD 4 pass, 1 fail (a minute's pause after the smoke client) | one key |
+| `shared`, `EmulatorPaidPlan=true` | 10 of 10 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | one key |
+| `pool`, `EmulatorPaidPlan=true` | 10 of 10 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | both keys used (7 and 8 requests) |
+
+With the limit on, the failing rows are the same four as in the live run above (D9.7-1, D9.7-3, D9.8-4, D9.8-5),
+with the same cause, and every other row matches it. With the limit off those four pass. The process listening
+on 7775 was the AI Gateway emulator in each run.

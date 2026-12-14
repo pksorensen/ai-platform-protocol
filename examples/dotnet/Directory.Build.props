@@ -9,7 +9,9 @@
       * from a source checkout: set AGENTICS_AI_KIT_SOURCE to its root. The platform emulator then
         also runs from that source.
       * from NuGet: set AgenticsAiKitVersion (-p:AgenticsAiKitVersion=x.y.z) to a release that has
-        the multi-upstream verbs. The emulator then runs from its container image.
+        the multi-upstream verbs and the upstream emulators (Agentics.Extensions.Aspire.Hetzner,
+        .Anthropic, .OpenAIOrganization, .VercelAIGateway). The emulators then run from their
+        container images.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -20,6 +22,11 @@
     <AspireVersion>17.0.1</AspireVersion>
     <AgenticsAiKitSource Condition="'$(AgenticsAiKitSource)' == '' and '$(AGENTICS_AI_KIT_SOURCE)' != ''">$([MSBuild]::EnsureTrailingSlash('$(AGENTICS_AI_KIT_SOURCE)'))</AgenticsAiKitSource>
   </PropertyGroup>
+  <!-- A property, not an inline GetFullPath in the item below: MSBuild evaluates an item's metadata even when its
+       ItemGroup's condition is false, and GetFullPath('') then fails the NuGet path. -->
+  <PropertyGroup Condition="'$(AgenticsAiKitSource)' != ''">
+    <AgenticsAiKitSourceFullPath>$([System.IO.Path]::GetFullPath('$(AgenticsAiKitSource)'))</AgenticsAiKitSourceFullPath>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" Version="$(AspireVersion)" />
     <PackageReference Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)" />
@@ -28,11 +35,25 @@
   <ItemGroup Condition="'$(AgenticsAiKitSource)' != ''">
     <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.AI/Aspire.Hosting.AI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.csproj" IsAspireProjectResource="false" />
-    <AssemblyMetadata Include="AgenticsAiKitSource" Value="$([System.IO.Path]::GetFullPath('$(AgenticsAiKitSource)'))" />
+    <!-- One hosting package per upstream with an emulator (10-13), each with RunAsEmulator for its upstream.
+         Referenced only when the checkout has it, so 01-09 still build against an older kit. -->
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.Hetzner/Aspire.Hosting.Hetzner.csproj" IsAspireProjectResource="false"
+                      Condition="Exists('$(AgenticsAiKitSource)src/Aspire.Hosting.Hetzner/Aspire.Hosting.Hetzner.csproj')" />
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.Anthropic/Aspire.Hosting.Anthropic.csproj" IsAspireProjectResource="false"
+                      Condition="Exists('$(AgenticsAiKitSource)src/Aspire.Hosting.Anthropic/Aspire.Hosting.Anthropic.csproj')" />
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.OpenAIOrganization/Aspire.Hosting.OpenAIOrganization.csproj" IsAspireProjectResource="false"
+                      Condition="Exists('$(AgenticsAiKitSource)src/Aspire.Hosting.OpenAIOrganization/Aspire.Hosting.OpenAIOrganization.csproj')" />
+    <ProjectReference Include="$(AgenticsAiKitSource)src/Aspire.Hosting.VercelAIGateway/Aspire.Hosting.VercelAIGateway.csproj" IsAspireProjectResource="false"
+                      Condition="Exists('$(AgenticsAiKitSource)src/Aspire.Hosting.VercelAIGateway/Aspire.Hosting.VercelAIGateway.csproj')" />
+    <AssemblyMetadata Include="AgenticsAiKitSource" Value="$(AgenticsAiKitSourceFullPath)" />
   </ItemGroup>
   <ItemGroup Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' != ''">
     <PackageReference Include="Agentics.Extensions.Aspire.AI" Version="$(AgenticsAiKitVersion)" />
     <PackageReference Include="Agentics.Extensions.Aspire.Foundry" Version="$(AgenticsAiKitVersion)" />
+    <PackageReference Include="Agentics.Extensions.Aspire.Hetzner" Version="$(AgenticsAiKitVersion)" />
+    <PackageReference Include="Agentics.Extensions.Aspire.Anthropic" Version="$(AgenticsAiKitVersion)" />
+    <PackageReference Include="Agentics.Extensions.Aspire.OpenAIOrganization" Version="$(AgenticsAiKitVersion)" />
+    <PackageReference Include="Agentics.Extensions.Aspire.VercelAIGateway" Version="$(AgenticsAiKitVersion)" />
   </ItemGroup>
   <Target Name="RequireAgenticsKit" BeforeTargets="ResolveProjectReferences;CollectPackageReferences"
           Condition="'$(AgenticsAiKitSource)' == '' and '$(AgenticsAiKitVersion)' == ''">

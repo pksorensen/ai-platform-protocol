@@ -74,16 +74,43 @@ The settings, in `appsettings.json` or the environment (`Hetzner__UpstreamKeys=p
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `Hetzner:Emulated` | `false` | `true`: the kit's Hetzner emulator instead of Hetzner; no secret is asked for |
 | `Hetzner:UpstreamKeys` | `shared` | `shared`, `pool` or `registration` |
 | `Hetzner:PoolSize` | `2` | tokens in the pool |
 | `Hetzner:CostCap` | `1.00` | EUR per month per pool token, and per registration token when no `tokensPerMonth` applies |
 | `Hetzner:CleanUp` | `false` | `shared` mode: also ask for `hetzner-api-token`, so tokens of an earlier pool or registration run are deleted |
 | `Hetzner:EurPerMillionTokens` | `0.40` | registration mode: the price that turns `tokensPerMonth` into a cap. 0.40 is GLM-5.3-Flash's output price, an upper bound for that model; set it from the most expensive model you grant. |
+| `Example:HetznerInferencePort`, `Example:HetznerManagementPort` | `7770`, `7771` | emulated only: where the Hetzner emulator listens |
 
-## Running
+## Run without keys
+
+`Hetzner:Emulated=true` puts the kit's Hetzner emulator behind the platform instead of Hetzner: no account, no
+secret, nothing to pay. The emulator brings an inference token and an API token of its own, so no parameter asks for
+a secret, and the key-mode switch works the same way: in `pool` and `registration` mode the platform mints, lists
+and deletes tokens at the emulator, with the same labels.
+
+```sh
+export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
+cd examples/dotnet/10-hetzner
+Hetzner__Emulated=true aspire start             # shared mode; the platform on 7778, the emulator on 7770 and 7771
+dotnet run ../../client/dotnet/smoke.cs -- http://localhost:7778
+aspire stop
+```
+
+`Hetzner__Emulated=true Hetzner__UpstreamKeys=pool aspire start` (or `registration`) tries another mode. The
+emulator answers every catalogue model with a scripted reply that names the model.
+
+The emulator and its hosting package (`Agentics.Extensions.Aspire.Hetzner`) are in the kit's branch `feat/ai-upstreams` and not in a
+release yet, so for now this runs against a source checkout of the kit. Once the kit is released,
+`-p:AgenticsAiKitVersion=<version>` takes the packages from NuGet and the emulators from their container images
+instead; that path is in `../Directory.Build.props`. On 2026-12-14 this example compiled against the kit packed locally
+as `0.4.0-local.1`; it has not been run that way, because the emulator images are not published yet.
+
+## Running against Hetzner
 
 The options overload `WithHetzner(key, h => …)` is not in a kit release yet: build against a source checkout of
-the kit that has it (branch `feat/hetzner`).
+the kit that has it (branch `feat/ai-upstreams`,
+which also has the emulator `Program.cs` refers to; the live run under "What was run" was on `feat/hetzner`).
 
 ```sh
 export AGENTICS_AI_KIT_SOURCE=<path to a checkout of the kit>
@@ -151,5 +178,16 @@ On 2026-12-13, in `shared` mode against the real Hetzner API (one existing infer
 - The conformance probe with `--models chat-eu`: **MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass, 0 fail**. The
   n-a rows need `--inspect` (what the upstream received) or a second stage, which a real provider cannot show.
 
-`pool` and `registration` were not run from this example. The kit's own live tests ran both against Hetzner
+`pool` and `registration` were not run from this example against Hetzner.
+
+On 2026-12-14, emulated (`Hetzner__Emulated=true`) against the kit's `feat/ai-upstreams` branch, one mode at a time:
+
+| Mode | .NET smoke client | Conformance probe, `--models chat-eu` | At the emulator |
+| --- | --- | --- | --- |
+| `shared` | 11 of 11 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | the seeded token only |
+| `pool` | 11 of 11 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | 2 tokens minted, labelled `aip-mode=pool`, `purpose=aipp-example-10` |
+| `registration` | 11 of 11 | MUST 26 pass, 0 fail, 6 n-a; SHOULD 5 pass | 4 tokens minted (the smoke client's registration and the probe's three) |
+
+Every probe row has the same result as the live `shared` run above. The process listening on 7770 was the Hetzner
+emulator in each run. The kit's own live tests ran both against Hetzner
 (minting, all three surfaces, suspend and resume, rotation, revoke) with test tokens deleted afterwards.
