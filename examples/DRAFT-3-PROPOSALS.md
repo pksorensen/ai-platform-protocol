@@ -7,22 +7,24 @@ How little of an ai-platform/1 platform has to stand in the request path, and wh
 > **Status, 2026-12-14: Draft 3 is written.** Every proposal below has been decided; the table says
 > where each one landed in [Draft 3](../draft/ai-platform-1.md). The text below is kept as the record of
 > what was proposed and why. Draft 3 also took in lessons from the live runs against four providers and API
-> Management that came after this file was written; `CHANGELOG.md` lists them.
+> Management that came after this file was written; `CHANGELOG.md` lists them. A four-lens review of the
+> Draft 3 text (coverage, implementability, an outsider's reading, security) then narrowed several of these
+> dispositions; the table shows the result after that review.
 >
 > | Proposal | Disposition | Draft 3 |
 > | --- | --- | --- |
-> | P1 limits when an upstream counts | **Adopted, changed.** Delegation allowed to a platform component or a per-registration/per-key upstream credential; `requestsPerMinute` gets a `{prefix}limit` value; an upstream's own `429` is `upstream_rate_limited`; an exhausted operator budget (`402`) is a new `503 upstream_budget_exhausted`; grant limits must be enforced or left out (`limits.unsupported`), plus `limits.platform-only` and `limits.upstream-shared` | §8.7 rule 6, §9.7, §9.8, §19.7 |
-> | P2 what counts as an upstream | **Adopted, changed.** Defined through *platform component* (run by the operator or contracted as a processor, enforcing part of §8–§9) and *upstream*; a platform key MUST NOT reach an upstream (rather than "a party other than the operator"); native upstream keys are never handed to clients | §2.3, §5.2, §9.2, §17 |
+> | P1 limits when an upstream counts | **Adopted, changed.** Limits are counted per `(project, app, stage)` by a platform component only; an upstream credential's own cap is a mirror or backstop, never the enforcement, and the overshoot must be bounded (a platform that learns usage late leaves token limits out); `requestsPerMinute` gets a `{prefix}limit` value; an upstream's own `429` is `upstream_rate_limited`; an exhausted operator budget, classified by meaning (`402`, a `429` or `403` naming a quota, `422`), is a new `503 upstream_budget_exhausted`; grant limits must be enforced or left out (`limits.unsupported`), plus `limits.platform-only` and `limits.upstream-shared` | §8.7 rule 6, §9.7, §9.8, §9.11, §19.7 |
+> | P2 what counts as an upstream | **Adopted, changed.** Defined through *platform component* (configured by the platform's control plane and refusing on platform state; neither holding a limit nor being a processor under a DPA makes a service one) and *upstream* (an operator-run model service stays an upstream); a platform key MUST NOT reach an upstream (rather than "a party other than the operator"); native upstream keys are never handed to clients | §2.3, §5.2, §9.2, §17 |
 > | P3 upstream identifiers | **Adopted, changed.** Definition widened (masked key, API base, generation id, billing members); removal is MUST in error bodies and SHOULD in successful bodies and streams (P3 left successful bodies as written); response headers follow an allow-list; upstream `401`/`403` are `502 upstream_unavailable`, a model the upstream does not serve is `502 model_unavailable`; signed fields are an exception | §9.6, §9.11, §9.8 |
-> | P4 caller context keyword and condition | **Adopted** as proposed | §9.5, §8.7, §18 |
+> | P4 caller context keyword and condition | **Adopted, changed.** Sent to replay platforms and platform components; to any other upstream only by explicit per-upstream configuration (a DPA is not that), and `developer` never; `user` and `connector` reserved on every surface | §9.5, §8.7, §18 |
 > | P5 response `model` | **Adopted** as proposed; `{prefix}model` registered | §9.4, §10.1, §19.18 |
-> | P6 duplicate `model` | **Adopted**, with the code `invalid_request` | §9.4, §19.3 |
+> | P6 duplicate `model` | **Adopted**, with the code `invalid_request`, on every data plane; any other platform-owned member named twice is the same | §9.4, §9.10, §19.3 |
 > | P7 usage completeness | **Adopted**: `completeThrough` (SHOULD), `unmeteredRequests` (MUST when not 0) | §14.2 |
 > | P8 translation | **Adopted, changed.** `translated` as proposed; `count_tokens` estimate marked with `{prefix}token-count: estimate`; closes Appendix A issue 9 | §8.3, §9.1, §10.3 |
-> | P9 removing a registration | **Adopted, changed.** RECOMMENDED, outside the `platform` MUST list; `405` where not offered; releases upstream objects | §8.21, §16.2 |
-> | P10 per-credential upstream keys | **Adopted, strengthened**: derived or encrypted (MUST), stops working with its platform key within §8.10's bound (MUST) | §8.8.1, §17 |
+> | P9 removing a registration | **Adopted, changed.** RECOMMENDED, outside the `platform` MUST list, advertised by `controlPlane.registrationDelete`; `405` with `Allow` where not offered; releases upstream objects; a recreated registration continues the period's consumption | §6.3, §8.21, §16.2 |
+> | P10 per-credential upstream keys | **Adopted, strengthened**: derived or encrypted (MUST; one logged exception for an API-management origin whose keys are retrievable), refused first and deleted within 10 s of revocation (SHOULD) and by the next reconciliation (MUST); `readyAt` before first use; a live-key cap answering `429 too_many_credentials` (SHOULD) | §8.8.1, §8.9, §8.10, §17 |
 > | P10 suite | **Adopted**: measure at the origin, provoke every code, pace, inspecting fixture upstream; rows listed | §16.4, Appendix C |
-> | P10 `inference.anthropic` echo | **Adopted, strengthened**: present if and only if a model lists `anthropic.messages` (MUST) | §6.3 |
+> | P10 `inference.anthropic` echo | **Adopted, strengthened**: present if and only if a model lists `anthropic.messages` (MUST); the grant echo lists only surfaces a granted role speaks | §6.3, §8.7 |
 > | §4 considered and not proposed | **Kept** as an appendix; the failed-mint item is now a requirement (§8.8.1) | Appendix D |
 > | §2 (c) API Management as origin | **Run live since** (2026-12-13): MUST 19 pass / 2 fail / 11 N-A, SHOULD 3 pass / 2 fail; see FINDINGS F22 | §4.7 |
 

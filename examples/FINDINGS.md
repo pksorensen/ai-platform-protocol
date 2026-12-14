@@ -152,8 +152,9 @@ them under "Considered and not proposed".
   a real provider's shape. **(text)**: follows from reading the spec. **(none)**: reading of vendor
   documentation or source; nothing was run.
 
-Real LiteLLM (columns 6 to 11) is the only real upstream in the experiment. Nothing ran against API
-Management, so nothing about it is better than PLAUSIBLE (none).
+Real LiteLLM (columns 6 to 11) was the only real upstream when these findings were written. API Management
+was run live afterwards (2026-12-13, column 19; F22), as were four providers (the live-run sections of the
+matrix); findings written before those runs keep their original grade unless they say otherwise.
 
 ### F12. Who enforces a limit when the platform does not read the answer? (§9.7). CONFIRMED (M)
 
@@ -309,14 +310,15 @@ documentation, not run) projects can only be archived.
 *Suggestion:* `DELETE` on a stage's registration, defined as revoking every credential and binding and
 keeping the usage.
 
-### F22. An organisation's own gateway as the platform origin. PLAUSIBLE (none), NOT RUN
+### F22. An organisation's own gateway as the platform origin. CONFIRMED (M, live; column 19)
 
 *Update 2026-12-13: run live* (topology c, [09-foundry-apim](dotnet/09-foundry-apim)): MUST 19 pass / 2 fail /
 11 N-A, SHOULD 3 pass / 2 fail. The paper predictions held: one key header per API (stricter than predicted:
 `api-key` did not work either), the dated-snapshot `model`, and the token-limit `429` mapping, which passed.
 Still not tested: `Authorization` precedence (D9.2-2 passed vacuously) and the monthly-quota `403`. New keys
-took 2 to 15 s to become usable and revoked keys were refused after 2 to 8.3 s. Draft 3 §4.7, §6.3, §8.8.1
-and §9.2 take these in.
+took 2 to 15 s to become usable and revoked keys were refused after 2 to 8.3 s. Draft 3 §4.7, §6.3, §8.8.1,
+§9.4 and §9.7 take these in (§9.2 is unchanged: the one-header limit is a stated caveat of topology c, and
+D9.2-1 stays a failure there). The paper assessment below is kept as written before the run.
 
 §5.2 lets any component stand at the origin as long as the paths are served there, so an API gateway the
 organisation already runs could route `/api/v1` to a small control plane and `/openai` and `/anthropic`

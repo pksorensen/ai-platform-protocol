@@ -44,57 +44,57 @@ values on a local machine.
 16. **vercel fake · passthrough**: same.
 17. **anthropic fake · full**: stand-in for the Messages API (`WithAnthropic`), one shared key; Messages-only model.
 18. **anthropic fake · passthrough**: same.
-19. **foundry-apim · gateway as origin**: design and policy files only; needs a real API Management instance. **NOT RUN.**
+19. **foundry-apim · gateway as origin**: design and policy files first; run live later (below).
     *Later (2026-12-13):* this column was run live, against a real API Management instance in front of
     Foundry, from [09-foundry-apim](dotnet/09-foundry-apim): MUST 19 pass, 2 fail (D9.2-1: one key header
     per API; D9.3-4: `/anthropic` advertised but not deployed), 11 N-A; SHOULD 3 pass, 2 fail (D9.4-4 and
     D9.4-5: the response carries the upstream's dated model name). D9.7-1 to D9.7-3 pass through the
     gateway's own token-limit policy. D9.2-2 passed only vacuously (no second header was accepted). The
-    cells below still say NOT RUN: they have not been filled in from that run yet. Draft 3 (§4.7, §6.3,
-    §8.8.1, §9.4, §9.7) is written against the live result.
+    column below is filled in from that run. Draft 3 (§4.7, §6.3, §8.8.1, §9.4, §9.7) is written
+    against the live result.
 20. **foundry-apim · platform in front (passthrough)**: same. **NOT RUN.**
 
 ## Matrix
 
 | ID | Level | Requirement | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| D9.1-1 | MUST | §9.1 no data-plane path redirects | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.1-2 | MUST | §9.1 POST {anthropic}/v1/messages/count_tokens is served | PASS | PASS | PASS | PASS | PASS | N-A | N-A | FAIL | FAIL | N-A | FAIL | N-A | N-A | N-A | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.1-3 | MUST | §9.1 anthropic-version and anthropic-beta reach the upstream unchanged | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.2-1 | MUST | §9.2 a key is accepted in every header of credentials.keyHeaders | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.2-2 | MUST | §9.2 with different values in two credential headers, Authorization is used | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.2-3 | MUST | §9.2 an unknown key is 401 invalid_credential | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.2-4 | MUST | §9.2 no credential header of the caller reaches the upstream | N-A | PASS | PASS | PASS | FAIL | N-A | N-A | N-A | N-A | N-A | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-1 | MUST | §9.3 GET {openai}/models answers in the OpenAI list shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-2 | MUST | §9.3 it has one entry per granted role and per granted platform model | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-3 | MUST | §9.3 it has nothing beyond the grant | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-4 | MUST | §9.3 GET {anthropic}/v1/models answers in the Anthropic list shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-5 | MUST | §9.3 it is limited to models reachable over anthropic.messages | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.3-6 | MUST | §9.3 it honours the limit query parameter | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.4-1 | MUST | §9.4 a granted model role resolves | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.4-2 | MUST | §9.4 a granted platform model passes | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.4-3 | MUST | §9.4 anything else is 403 model_not_allowed | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.4-4 | SHOULD | §9.4 the response's model is the value the caller sent | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | N-A | N-A | NOT RUN | NOT RUN |
-| D9.4-5 | SHOULD | §9.4 the same in a streamed response | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | N-A | N-A | NOT RUN | NOT RUN |
-| D9.5-1 | MUST | §9.5 project, app, stage and developer are sent upstream | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | NOT RUN | NOT RUN |
-| D9.5-2 | MUST | §9.5 the registration's context keys are sent upstream | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | NOT RUN | NOT RUN |
-| D9.5-3 | MUST | §9.5 a reserved key the application supplied is overridden | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | NOT RUN | NOT RUN |
-| D9.6-1 | MUST | §9.6 a successful response carries the geography header | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.6-2 | MUST | §9.6 and {prefix}project, {prefix}app, {prefix}stage of the registration | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.6-3 | MUST | §9.6 so does GET models | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.6-4 | MUST | §9.6 so does a successful response on the Anthropic surface | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.6-5 | MUST | §9.6 so does a streamed response | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.7-1 | MUST | §9.7 a reached limit is 429 token_limit_exceeded | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | PASS | FAIL | NOT RUN | NOT RUN |
-| D9.7-2 | MUST | §9.7 with Retry-After in seconds | PASS | PASS | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | PASS | N-A | NOT RUN | NOT RUN |
-| D9.7-3 | SHOULD | §9.7 and {prefix}limit naming the limit | PASS | PASS | N-A | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | N-A | PASS | N-A | NOT RUN | NOT RUN |
-| D9.8-1 | MUST | §9.8 an error on /openai is {error:{message,type,code}} with the protocol code | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.8-2 | MUST | §9.8 an error on /anthropic is {type:error,error:{type,message}} and message begins with the code | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.8-3 | MUST | §9.8 model_not_allowed is 403 on both surfaces | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.8-4 | MUST | §9.8 a suspended registration is 403 registration_suspended (§8.10) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.8-5 | MUST | §9.8 a revoked key is 401 invalid_credential within 10 s (§8.8.3) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
-| D9.8-6 | MUST | §9.8 boundary_violation, registration_pending, stage_mismatch | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | NOT RUN | NOT RUN |
-| D9.8-7 | SHOULD | §9.8 an upstream 4xx is passed through in the surface's native shape | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | NOT RUN | NOT RUN |
-| D9.8-8 | SHOULD | §9.8 no response header identifies the upstream | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN | NOT RUN |
+| D9.1-1 | MUST | §9.1 no data-plane path redirects | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.1-2 | MUST | §9.1 POST {anthropic}/v1/messages/count_tokens is served | PASS | PASS | PASS | PASS | PASS | N-A | N-A | FAIL | FAIL | N-A | FAIL | N-A | N-A | N-A | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.1-3 | MUST | §9.1 anthropic-version and anthropic-beta reach the upstream unchanged | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.2-1 | MUST | §9.2 a key is accepted in every header of credentials.keyHeaders | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | NOT RUN |
+| D9.2-2 | MUST | §9.2 with different values in two credential headers, Authorization is used | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.2-3 | MUST | §9.2 an unknown key is 401 invalid_credential | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.2-4 | MUST | §9.2 no credential header of the caller reaches the upstream | N-A | PASS | PASS | PASS | FAIL | N-A | N-A | N-A | N-A | N-A | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.3-1 | MUST | §9.3 GET {openai}/models answers in the OpenAI list shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.3-2 | MUST | §9.3 it has one entry per granted role and per granted platform model | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.3-3 | MUST | §9.3 it has nothing beyond the grant | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.3-4 | MUST | §9.3 GET {anthropic}/v1/models answers in the Anthropic list shape | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | FAIL | NOT RUN |
+| D9.3-5 | MUST | §9.3 it is limited to models reachable over anthropic.messages | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.3-6 | MUST | §9.3 it honours the limit query parameter | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.4-1 | MUST | §9.4 a granted model role resolves | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.4-2 | MUST | §9.4 a granted platform model passes | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.4-3 | MUST | §9.4 anything else is 403 model_not_allowed | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.4-4 | SHOULD | §9.4 the response's model is the value the caller sent | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | N-A | N-A | FAIL | NOT RUN |
+| D9.4-5 | SHOULD | §9.4 the same in a streamed response | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | N-A | N-A | FAIL | NOT RUN |
+| D9.5-1 | MUST | §9.5 project, app, stage and developer are sent upstream | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | N-A | NOT RUN |
+| D9.5-2 | MUST | §9.5 the registration's context keys are sent upstream | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | N-A | NOT RUN |
+| D9.5-3 | MUST | §9.5 a reserved key the application supplied is overridden | N-A | PASS | PASS | PASS | PASS | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | NOT RUN |
+| D9.6-1 | MUST | §9.6 a successful response carries the geography header | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.6-2 | MUST | §9.6 and {prefix}project, {prefix}app, {prefix}stage of the registration | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.6-3 | MUST | §9.6 so does GET models | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.6-4 | MUST | §9.6 so does a successful response on the Anthropic surface | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.6-5 | MUST | §9.6 so does a streamed response | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.7-1 | MUST | §9.7 a reached limit is 429 token_limit_exceeded | PASS | PASS | FAIL | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | NOT RUN |
+| D9.7-2 | MUST | §9.7 with Retry-After in seconds | PASS | PASS | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | PASS | N-A | PASS | NOT RUN |
+| D9.7-3 | SHOULD | §9.7 and {prefix}limit naming the limit | PASS | PASS | N-A | FAIL | FAIL | PASS | FAIL | PASS | FAIL | PASS | FAIL | PASS | PASS | FAIL | PASS | N-A | PASS | N-A | PASS | NOT RUN |
+| D9.8-1 | MUST | §9.8 an error on /openai is {error:{message,type,code}} with the protocol code | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.8-2 | MUST | §9.8 an error on /anthropic is {type:error,error:{type,message}} and message begins with the code | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | PASS | N-A | PASS | N-A | N-A | N-A | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.8-3 | MUST | §9.8 model_not_allowed is 403 on both surfaces | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.8-4 | MUST | §9.8 a suspended registration is 403 registration_suspended (§8.10) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | NOT RUN |
+| D9.8-5 | MUST | §9.8 a revoked key is 401 invalid_credential within 10 s (§8.8.3) | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
+| D9.8-6 | MUST | §9.8 boundary_violation, registration_pending, stage_mismatch | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | N-A | NOT RUN |
+| D9.8-7 | SHOULD | §9.8 an upstream 4xx is passed through in the surface's native shape | N-A | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N-A | N-A | PASS | NOT RUN |
+| D9.8-8 | SHOULD | §9.8 no response header identifies the upstream | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | NOT RUN |
 
 ## Totals (MUST pass / fail / n-a; SHOULD pass / fail / n-a)
 
@@ -116,7 +116,7 @@ values on a local machine.
 16. vercel fake · passthrough: MUST 26 / 3 / 3; SHOULD 2 / 2 / 1
 17. anthropic fake · full: MUST 21 / 2 / 9; SHOULD 2 / 0 / 3
 18. anthropic fake · passthrough: MUST 19 / 3 / 10; SHOULD 1 / 0 / 4
-19. foundry-apim · gateway as origin: NOT RUN
+19. foundry-apim · gateway as origin: MUST 19 / 2 / 11; SHOULD 3 / 2 / 0 (live, 2026-12-13)
 20. foundry-apim · platform in front (passthrough): NOT RUN
 
 ## Every FAIL and N-A, with what the probe saw

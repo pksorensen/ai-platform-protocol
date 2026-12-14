@@ -5,43 +5,107 @@
 Learned from building platforms against Draft 2 in front of four real model services, an
 API-management product and a routing proxy, and from running a conformance probe against them.
 **Not purely additive**: Draft 3 adds requirements to sections every platform implements, so a
-Draft 2 platform may not conform. No member changes meaning for a client, no Draft 2 section number
-changes, and the contract stays `ai-platform/1` (§5.3).
+Draft 2 platform may not conform, and a few requirements on clients. No member changes its wire
+type, but `inference.anthropic` (required at every level in Draft 2) is now conditional, the
+geography `global` is read as `unknown`, and the grant's `inference` echo lists only surfaces a
+granted model role speaks (§5.3). No Draft 2 section number changes, and the contract stays
+`ai-platform/1`.
 
 New requirements a Draft 2 platform may not meet:
 
 - §5.2: a platform key never reaches an upstream; a native upstream key is never handed to a client.
 - §6.3: `credentials.keyHeaders` lists exactly the headers the origin accepts; `inference.anthropic`
-  is present only when a model lists `anthropic.messages`.
-- §8.7 rule 6: every member of a grant's `limits` is enforced by a platform component; a limit the
-  platform does not enforce is left out with `limits.unsupported`.
-- §8.8.1: every component stores only a hash of a platform key; an upstream credential per platform
-  key is derived or encrypted and is deleted or deactivated when its key is revoked or expires; a key that cannot become usable is not minted;
-  a key not usable at once carries `readyAt`.
+  is present if and only if `anthropic.messages` is in `models.protocols` (Draft 2 required it at
+  every level); `models.protocols` is the union of the catalogue's protocols.
+- §8.7 rule 6: every member of a grant's `limits` is enforced by a platform component, within the
+  overshoot bound of §9.7; a limit the platform does not enforce is left out with
+  `limits.unsupported`; an upstream credential's cap is never the enforcement. The `inference` echo
+  lists only surfaces a granted model role speaks.
+- §8.8.1: every component stores only a hash of a platform key (an API-management origin that keeps
+  keys retrievable is exempt under conditions); an upstream credential per platform key is derived
+  or encrypted, SHOULD be deleted within 10 s of revocation and MUST be deleted at the next
+  reconciliation after revocation or expiry; a key that can never become usable is not minted
+  (judged only on upstreams the grant resolves to); a key not usable at once carries `readyAt`,
+  SHOULD within 30 s; SHOULD cap live keys where each gets an upstream credential.
 - §8.10: suspension and revocation are enforced by a platform component before the upstream, never
-  only by deleting the upstream credential.
-- §9.1: `anthropic-version` and `anthropic-beta` reach every Messages hop.
+  only by deleting the upstream credential; a `resume` that cannot recreate upstream credentials
+  fails and leaves the registration suspended.
+- §8.21 (where offered): advertised by `controlPlane.registrationDelete`; `405` carries `Allow`; a
+  recreated registration continues the period's consumption.
+- §9.1: `anthropic-version` reaches every Messages component and upstream unchanged;
+  `anthropic-beta` is platform-owned and allow-listed (Draft 2 relayed it whatever its value);
+  paths §9.1 does not list are `404` and never relayed.
 - §9.2: exactly one credential is sent to an upstream.
-- §9.4: a duplicate `model` member is `400 invalid_request`; model-selecting members are
-  `400 field_not_allowed`; only the granted model is served; a stream with a detected mismatch ends
-  with an error event.
-- §9.5 (on `/openai` and `/anthropic`): caller context MUST go to the operator's own components and processors (Draft 2 had no
-  keyword) and `developer` MUST NOT go to any other upstream.
-- §9.6: the geography header is the location enforced for the request.
-- §9.7: `token_limit_exceeded` whichever component counted, including `requestsPerMinute`; an
-  upstream's own `429` is `upstream_rate_limited`; an exhausted operator budget is
-  `503 upstream_budget_exhausted`.
+- §9.4: a duplicate `model` member is `400 invalid_request` on every data plane; model-selecting
+  members outside the platform's policy are `400 field_not_allowed`; only the granted model is
+  served (judged modulo the upstream's aliases); a stream with a detected mismatch ends with the
+  surface's error event.
+- §9.5 (on `/openai` and `/anthropic`): caller context MUST go to platform components and replay
+  platforms (Draft 2 had no keyword); to any other upstream only by explicit operator configuration
+  for that upstream, a data-processing agreement not being such configuration; `developer` MUST NOT
+  go elsewhere; `user` and `connector` are reserved on every surface and a caller's value is removed.
+- §9.6: the geography header is the location enforced for the request, never `global`.
+- §9.7: limits are counted per `(project, app, stage)` by a platform component, never delegated to
+  an upstream credential; the overshoot is bounded (reservation or concurrency limit);
+  `token_limit_exceeded` whichever component counted, including `requestsPerMinute` and a mirror's
+  refusal; upstream refusals are classified by meaning: an exhausted operator budget (whatever the
+  status) is `503 upstream_budget_exhausted`, any other `429` is `upstream_rate_limited`.
 - §9.8: every error case in the §9.8 table carries its protocol code; `null` is not a code.
-- §9.10 (new): platform-owned request members (location, retention, price, routing, data access,
-  account, attribution) are refused with `400 field_not_allowed` outside the platform's policy,
-  never silently changed; attribution names the registration, never a person.
+- §9.10 (new): platform-owned request members and headers (location, retention, price, routing,
+  data access, account, attribution) are refused with `400 field_not_allowed` outside the
+  platform's policy, never silently changed, also not by operator configuration; every attribution
+  member is platform-owned whether or not the platform uses it, and names the registration, never a
+  person; stored-state members are refused over a credential shared by registrations.
 - §9.11 (new): upstream identifiers removed from error bodies; an upstream `401`/`403` is
   `502 upstream_unavailable`, never relayed and never `invalid_credential`; a model the upstream
   does not serve is `502 model_unavailable`.
 - §10.3: translation only where the catalogue lists it in `translated`.
-- §12.3: a model's geography is what the platform enforces per request, `unknown` when nothing is
-  pinned; a location member agrees with it.
-- §14.2: `unmeteredRequests` when not every request was metered.
+- §10.5: a platform model the upstream is known not to serve is not offered.
+- §12.1, §12.3: a model's geography is what the platform enforces per request, `unknown` when
+  nothing is pinned, never `global`; a location member agrees with it.
+- §14.2: `unmeteredRequests` when not every request was metered; a request refused after the
+  upstream answered it is still counted.
+
+New client requirements:
+
+- §5.3: an L3 error code the client does not know is handled by its HTTP status.
+- §8.8.1, §8.9: a deploying client does not start a workload with a key, nor commit it, before its
+  `readyAt`; a developer tool waits likewise.
+- §9.4: a response `model` that differs from the one sent is not an error.
+- §12.1: a `global` geography from a Draft 2 platform is read as `unknown`.
+
+Reference implementation status (the Agentics hosting kit, release 0.4.0 and the compliance-fields
+branch after it), so that nobody reads the measured kit as already conformant. Known failures
+against Draft 3:
+
+- Upstream refusals are answered with the right status but with `code: null` (D9.7-5, D9.7-6,
+  D9.8-1, D9.8-12, D9.8-13): `upstream_rate_limited`, `upstream_budget_exhausted`,
+  `model_unavailable`, `upstream_unavailable` and `credential_not_ready` are not yet emitted on L3.
+- Discovery always lists `inference.anthropic` (D6.3-1).
+- A mint always answers `201` and never carries `readyAt`; upstream credentials are created after
+  the key is saved (D9.8-14, D9.8-16).
+- A detected served-model mismatch on a stream is logged, not ended with an error event (D9.4-10),
+  and its request is not counted (D14-2); `completeThrough` and `unmeteredRequests` are not sent
+  (D14-1).
+- An unenforced `requestsPerMinute` is reported as `limits.capped` rather than left out with
+  `limits.unsupported`, and there is no per-minute request counter (D9.7-4); limits are counted per
+  registration record, not per `(project, app, stage)`; the overshoot is not bounded (D9.7-7).
+- Upstream credentials chosen by the upstream are stored unencrypted (§8.8.1, audit).
+- Unpinned Anthropic models must be declared `global`, and the geography header then says `global`
+  (D9.6-6).
+- The emulator relays `anthropic-beta` whatever its value, and the gateway's beta allow-list is
+  empty, meaning every value, by default (D9.1-3).
+- The conformance probe implements only the 37 Draft 2 rows (Appendix C).
+
+Fixed on the compliance-fields branch: the §19.17 members (`store`, `background`,
+`previous_response_id`, `conversation`, `prompt`, `service_tier`, `data_sources`, `inference_geo`,
+`speed`, `user_profile_id`) are judged on both data planes; their refusal carries
+`field_not_allowed`; a duplicate `model` is `400 invalid_request` on the full data plane as well as
+the passthrough plane, and a ruled member named twice is `invalid_request`; `user`,
+`safety_identifier` and `metadata.user_id` are removed on the full plane and refused on the
+passthrough plane, whatever the operator configures; a caller's `user` and `connector`
+caller-context headers are removed; an operator cannot configure the removal or unchecked relay of
+a member the baseline rules.
 
 Additions and other changes:
 
@@ -74,20 +138,27 @@ Additions and other changes:
 - §16.1: the MUST list is unchanged but now binds Draft 3 requirements inside it. §16.2: new rows.
   §16.4: what the suite needs (measure at the origin, provoke every code, pace, inspecting fixture
   upstream, gate on the catalogue, never renumber rows).
+- §2.2: `{prefix}` defined; row ids are stable labels, not section pointers.
+- §4.7 (c): the measured product's limits listed (key propagation, retrievable keys, per-instance
+  counters and a `403` quota, no `model` echo on streams).
 - §17: native upstream keys, platform-owned members, filtered upstream answers, upstream credential
-  strategies, upstream controls as defence in depth, upstream objects, administrative credentials,
-  federated upstream identity. §18: caller context and attribution to upstreams.
+  strategies (pool failover marked as emulated), upstream controls as defence in depth, upstream
+  credential quotas, upstream objects, administrative credentials, federated upstream identity;
+  "an upstream MUST NOT authorize on caller context" became informative. §18: caller context and
+  attribution to upstreams.
 - §19.3: new codes `field_not_allowed`, `upstream_rate_limited`, `upstream_budget_exhausted`,
-  `credential_not_ready`, `model_unavailable` (L3), `upstream_capacity_exhausted` (L2);
+  `credential_not_ready`, `model_unavailable` (L3), `upstream_capacity_exhausted`,
+  `too_many_credentials` (L2);
   `invalid_request` and `upstream_unavailable` extended to `/openai` and `/anthropic`.
   §19.7: `limits.unsupported`, `limits.platform-only`, `limits.upstream-shared`. New §19.17
   platform-owned request members and §19.18 data-plane response headers.
 - Appendix A: **closes issue 9** (translation, by `translated`); narrows issues 10 and 12; extends 27;
-  new issues 28–38.
-- New Appendix C (conformance rows: of the 37 rows written against Draft 2, 23 unchanged and 14 changed; 23 new; none renumbered) and
-  Appendix D (considered and not adopted).
-- Structural: new sections are appended (§4.7, §8.21, §9.10, §9.11, §10.5, §12.5, §19.17, §19.18,
-  Appendices C and D); no Draft 2 section was renumbered.
+  new issues 28–42 (39 pinned names, 40 retrievable keys at an API-management origin, 41 budget
+  refusals never observed live, 42 the fixture upstream).
+- New Appendix C (conformance rows: of the 37 rows written against Draft 2, 22 unchanged and 15
+  changed; 31 new; none renumbered) and Appendix D (considered and not adopted).
+- Structural: new sections were added without renumbering (§4.7, §8.21, §9.10, §9.11, §10.5,
+  §12.5, §19.17, §19.18, Appendices C and D), several of them in the middle of the document.
 
 ## Draft 2 — 2026-12-12
 
