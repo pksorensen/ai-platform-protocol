@@ -118,7 +118,7 @@ async Task Run()
     var status = (string?)grantBody["status"];
     Row("grant (PUT …/stages/dev)", status == "active", $"status {status}{Reasons(grantBody)}");
     var granted = grantBody["roles"] is JsonObject r ? r.Select(kv => (Role: kv.Key, Model: (string)kv.Value!["model"]!,
-        Protocols: kv.Value!["protocols"]!.AsArray().Select(p => (string)p!).ToList())).ToList() : [];
+        Protocols: kv.Value!["protocols"]!.AsArray().Select(p => (string)p!).ToList())).OrderBy(g => g.Role, StringComparer.Ordinal).ToList() : [];
     var minted = await Send(HttpMethod.Post, $"{api}/projects/{project}/apps/{app}/stages/{stage}/credentials", token, new JsonObject { ["label"] = "smoke" });
     var key = (string?)JsonNode.Parse(minted.Body)?["key"];
     Row("developer key (POST …/credentials)", minted.Status == 201 && key?.StartsWith("aip_") == true, key is null ? minted.Body : "aip_… (a platform key)");

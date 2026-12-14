@@ -41,7 +41,8 @@ ai.WithAnthropic(anthropicKey, a =>
     // is Instance (default derived from the platform's secret). Set them when the organisation names test profiles.
     a.ReferencePrefix = anthropic["ReferencePrefix"];
     a.Instance = anthropic["Instance"];
-    // Read-only use: usage and cost (filtered to the platform's own keys and profiles), rate limits, pool key status.
+    // Reads usage and cost (per key the platform holds, key-wide; per profile it made), rate limits and key status.
+    // One write: an admin's suspend or resume of a pool member sets that key inactive/active in the organisation.
     a.AdminKey = anthropic.GetValue("AdminKey", false) ? builder.AddParameter("anthropic-admin-key", secret: true) : null;
     a.Models(m => m
         .Add("chat-fast", "claude-haiku-5-5", openAIChat: true)

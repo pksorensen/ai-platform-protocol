@@ -45,13 +45,19 @@ reference derived from the registration, never a person's name or email. A calle
 
 The platform reuses a registration's profile after a restart as long as `.local/` survives (the reference is
 derived from a secret kept there). With a fresh `.local/` it makes new profiles; it removes duplicates of its
-own, not profiles of an earlier `.local/`.
+own, not profiles of an earlier `.local/` or of a revoked registration: those stay in the organisation until
+someone deletes them.
+
+The platform replaces a registration's profile only when Anthropic refuses the exact id it sent, and never one
+Anthropic has restricted. A caller's own body field of a similar name is the caller's 400.
 
 ### The admin key
 
 `Anthropic:AdminKey=true` asks for `anthropic-admin-key` (`sk-ant-admin…`). The platform uses it server-side only:
-usage and cost reports filtered to its own keys and profiles, the organisation's rate limits, and the status of
-pool keys. It never changes a key except a pool member an admin suspends or resumes. It is not needed for
+usage and cost per key the platform holds (key-wide: a key also used by another app counts that traffic too) and
+per user profile it made (only the platform's requests), the organisation's rate limits, and the status of pool
+keys. Its one write is a pool member an admin suspends or resumes, which sets that key inactive or active in the
+organisation; in `shared` mode suspend and resume are refused (409). It is not needed for
 `shared`, and it cannot serve requests or make profiles. In the organisation this example was run in, spend
 limits could not be read or set through it (`organization_type_not_supported`).
 
@@ -120,8 +126,8 @@ aspire stop
 ```
 
 `AIP_MODELS` (a comma list) makes the smoke client call only those roles; the grant still asks for every model.
-Without it the client calls every granted model on the OpenAI path and the first one, alphabetically, on Messages
-(here `chat`, Sonnet). The TypeScript and Go clients read the same variable.
+Without it the client calls every granted model on the OpenAI path and the first one by role name (ordinal sort),
+on Messages (here `chat`, Sonnet). The .NET, TypeScript and Go clients sort the same way and read the same variable.
 
 Ports: the platform on 7771, the dashboard on 7772, OTLP on 7773 and the resource service on 7770.
 
@@ -165,5 +171,8 @@ key, and the kit's conformance probe (`AIP_PROBE_SETTLE=10 … --admin-user ande
   rotation. Spreading over several keys, skipping a deactivated key and rotation were not testable with one key.
 - `chat` (Sonnet) and `chat-large` (Opus) were each called once on Messages: both answered with the role as `model`.
 - The smoke client passed 8 of 8 with `AIP_MODELS=chat-fast`.
+- Re-run later the same day after the review fixes (shared, attribution on): probe 26 pass, 0 fail, 6 n-a, 5 SHOULD;
+  the .NET, TypeScript and Go smoke clients 8 of 8 each. A body field `user_profile_id` from a caller got
+  Anthropic's own 400 and did not replace the platform's profile.
 - No `sk-ant-` string and no part of the key appeared in the probe output or in the emulator's logs. The profiles were
   deleted afterwards.
