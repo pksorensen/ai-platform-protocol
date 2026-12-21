@@ -61,6 +61,11 @@ identifier stays `ai-platform/1`, because the protocol is still a draft and may 
 is final. Section numbers of Draft 2 are unchanged; new sections are added without renumbering
 any existing one.
 
+**Added after Draft 3.** This text carries one optional feature that is not part of the published
+Draft 3: agent setup (§8.22), with the discovery member `agentSetup`, and issues 43–45 in
+Appendix A. It is marked *added after Draft 3* where it appears, and it adds no requirement for a
+platform or a client that does not use it.
+
 The registries in §19 are *proposed*. No identifier in this document has been registered with IANA,
 and the namespace URI `https://aip.example/ns/` is a placeholder.
 
@@ -76,7 +81,7 @@ All organisations, people, hosts and identifiers in the examples are fictional:
 | Platform administrator | Anders Berg, `anders.berg@tangkraft.test` |
 | Application developer | Mikkel Lund, `mikkel.lund@tangkraft.test` |
 | Projects | `kundeservice` (tier `standard`), `udvikling` (tier `experiment`) |
-| Applications | `support-assistant`, `ticket-worker`, `coding-agent` |
+| Applications | `support-assistant`, `ticket-worker`, `coding-agent`, `agent-setup` (§8.22, added after Draft 3) |
 | Model roles | `chat`, `chat-small`, `code`, `embed` |
 | Platform models | `chat-eu`, `chat-small-eu`, `code-eu`, `embed-eu`, `chat-global` |
 | CI subjects | `repo:tangkraft/kundeservice:ref:refs/heads/main`, `…:pull_request`, `…:environment:prod` |
@@ -97,7 +102,7 @@ All organisations, people, hosts and identifiers in the examples are fictional:
 5. Common Rules
 6. Discovery (L0)
 7. Sign-in for People and Pipelines (L1)
-8. Control Plane (L2), including governed tools (§8.14–§8.20)
+8. Control Plane (L2), including governed tools (§8.14–§8.20) and agent setup (§8.22)
 9. Data Plane (L3), including the MCP surface (§9.9)
 10. Model Roles and Platform Models
 11. Stages
@@ -553,7 +558,8 @@ other host.
 ### 5.2 Same-origin rule
 
 The control-plane base, the data-plane bases, the token-exchange endpoint and any brokered sign-in
-endpoints MUST be same-origin with the platform URL. A platform whose components run on other hosts
+endpoints MUST be same-origin with the platform URL. So MUST every agent-setup URL be (§8.22, added
+after Draft 3). A platform whose components run on other hosts
 MUST reverse-proxy these paths from its platform URL. Routing to different backends per application
 or business unit is done **by credential, not by path**.
 
@@ -595,6 +601,8 @@ grant, the limits, the kill switch and the attribution (§17; Appendix A, issue 
     (§8.7).
 
   A client MUST treat an L3 error code it does not know by its HTTP status.
+- Added after Draft 3: the optional discovery member `agentSetup` and the optional paths it leads to
+  (§8.22). A client written against Draft 3 ignores the member.
 
 ### 5.4 Identifiers
 
@@ -753,7 +761,8 @@ followed by clients.
     "dataPlaneAttestation": "discovered",
     "servedGeographyHeader": "ai-platform-geography"
   },
-  "callerContext": { "headerPrefix": "ai-platform-" }
+  "callerContext": { "headerPrefix": "ai-platform-" },
+  "agentSetup": { "url": "https://ai.tangkraft.test/.well-known/agent-setup" }
 }
 ```
 
@@ -817,6 +826,8 @@ followed by clients.
 | `dataBoundary.dataPlane`, `.dataPlaneAttestation` | | all | Where the platform's own data plane runs (§12.4) |
 | `dataBoundary.servedGeographyHeader` | string | all | Response header carrying served geography (§9.6) |
 | `callerContext.headerPrefix` | string | all | Prefix of caller-context headers (§9.5) |
+| `agentSetup` | object | no | Added after Draft 3. Present when the platform also serves the Agent Setup Protocol (§8.22). Only at level `platform` |
+| `agentSetup.url` | URI | with `agentSetup` | MUST be `{platform}/.well-known/agent-setup` |
 
 **Capabilities, not versions.** `toolCatalog.features`, `kinds`, `claims` and `sourceTypes` exist so
 that a client adapts to what this platform can do rather than to which draft it implements. A
@@ -836,12 +847,13 @@ repository, an environment variable, a typo). Nothing in it is trusted beyond it
 2. MUST key every cache of tokens and keys on that fetched origin, never on a value the document
    states. A spoofed document therefore cannot pick up a cached login for another platform.
 3. MUST refuse a document in which `controlPlane.url`, an inference base, `inference.mcp.url`,
-   `toolCatalog.url`, a brokered endpoint or `auth.tokenExchange.endpoint` is not same-origin with
-   the platform URL.
+   `toolCatalog.url`, a brokered endpoint, `auth.tokenExchange.endpoint` or, for a client that uses
+   it, `agentSetup.url` (added after Draft 3) is not same-origin with the platform URL.
 4. When `auth.brokered` is false or absent, MUST obtain the device-authorization and token
    endpoints from the issuer's own metadata, `{auth.issuer}/.well-known/openid-configuration`
    [OIDC.Discovery] or the RFC 8414 equivalent [RFC8414], and MUST ignore any such endpoints in the
-   discovery document.
+   discovery document. For the authorization code grant of §7.1, and the refresh tokens it returns,
+   this holds whatever `auth.brokered` says (added after Draft 3).
 5. MUST send the RFC 8707 `resource` parameter equal to the platform id on every token request. The
    platform MUST reject on L2 a token whose resource or audience is not its own.
 6. SHOULD pin `auth.audience` and `auth.issuer` per platform id on first successful sign-in, and
@@ -889,6 +901,17 @@ RFC 8628 §3.1–§3.5. The client:
 A client MUST NOT start a device flow when it is not interactive (no terminal, a CI system, or an
 explicit non-interactive flag). It MUST instead fail with an error naming how to sign in (the
 `auth.cli.login` hint, when present).
+
+*Added after Draft 3.* Where the platform advertises `agentSetup` (§8.22), a client that can open a
+browser MAY instead use the authorization code grant with PKCE [RFC7636] at `auth.issuer`, with the
+same client id and scope and a loopback redirect URI from the agent-setup service document. The
+endpoints, also for refreshing, come from the issuer's own metadata even when `auth.brokered` is
+`true`: a broker offers no such grant. The client MUST refuse an authorization response whose `iss`
+[RFC9207] is not `auth.issuer`. It accepts one without `iss`, unless the issuer's metadata has
+`authorization_response_iss_parameter_supported: true`; then it MUST refuse that one too. It SHOULD
+tell the person, before it opens the browser, that no page asking them to confirm a device code
+should appear, and to close it if one does (§17). The device grant remains the one every `platform`
+platform offers.
 
 ### 7.2 Brokered sign-in
 
@@ -2129,6 +2152,206 @@ A platform SHOULD offer it [D8.21-1] and then advertises `controlPlane.registrat
 (§6.3). A platform that does not offer it answers `405` with an `Allow` header listing the methods it
 does serve on the path. It is not in the `platform` level's MUST list (§16.1).
 
+### 8.22 Agent setup (OPTIONAL)
+
+*Added after Draft 3.*
+
+**Why.** The Agent Setup Protocol [ASP] lets a client configure a person's coding agent from a host
+name: the person signs in, picks a *profile*, and the client writes the agent's configuration. It
+says nothing about projects, grants or keys. This protocol does, and leaves configuring a tool to
+the client (§15). A platform that serves both lets any [ASP] client set up a tool for one of its
+projects, without that client knowing this protocol.
+
+**Neither requires the other.** A platform conforms to this protocol without serving [ASP], and an
+[ASP] platform needs none of this document. Agent setup is another way to reach §8.6–§8.8. It grants
+nothing that the same person could not obtain there with a `develop` token.
+
+**Documents.** A platform that offers agent setup advertises `agentSetup` (§6.3) and serves three
+things as [ASP] defines them, at the platform URL, outside `{cp}`, and with the `snake_case`
+members of [ASP]:
+
+1. The service document, at `{platform}/.well-known/agent-setup`. `publishes_provider` MUST be
+   `true`, `tools` MUST name the tools the platform publishes for, and `loopback_redirect_uris` MUST
+   hold at least one URI: a client may not guess one, so without it nobody can sign in.
+2. The protected-resource metadata it names. `resource` MUST equal `platform.id`,
+   `authorization_servers` MUST be exactly `[auth.issuer]`, and `client_id` MUST equal
+   `auth.clientId`. `scopes_supported` MUST contain `auth.scopes.develop`, MAY contain
+   `offline_access`, and MUST NOT contain the deploy or admin scope.
+3. The profiles document and one credential URL per profile. Both accept exactly the tokens L2
+   accepts from a person (§5.6).
+
+`auth.clientId` MUST be registered at the issuer for the code grant with PKCE and for each published
+loopback redirect URI, as the exact string published. A platform that cannot arrange that does not
+advertise agent setup. The issuer SHOULD send `iss` in the authorization response [RFC9207], and say
+so in its metadata: a hostile host can forward the browser to the issuer's own sign-in page, with
+this platform as `resource`, and only `iss` tells the client that the code is not for that host.
+
+The operator SHOULD also configure the issuer so that `auth.clientId` cannot obtain the deploy or
+admin scope, through the code grant or the device grant, or keep administration on a separate
+client. The rule in item 2 binds only an honest platform; a hostile document can ask for any scope,
+and only the issuer can then refuse it. An operator whose people deploy from their own machine with
+this client (§7.1) cannot refuse it the deploy scope in the device grant, and is left with the page
+described next and the deployer binding (§7.5).
+
+**The device grant is not protected by `iss` or `resource`.** `auth.clientId` is public and serves
+both grants, so a hostile host can start a device sign-in of its own at the genuine issuer and send
+the person's browser to the genuine verification page (§17). On a platform that advertises agent
+setup, that page, whether the issuer's or the broker's (§7.2), MUST therefore name the client and
+the scopes requested, and MUST tell the person to stop if they did not start a device sign-in
+themselves.
+
+```json
+{
+  "v": 1,
+  "platform": { "name": "Tangkraft AI", "documentation": "https://home.tangkraft.test/ai" },
+  "tools": ["codex"],
+  "profiles": "https://ai.tangkraft.test/agent-setup/v1/profiles",
+  "authorization": "https://ai.tangkraft.test/.well-known/oauth-protected-resource",
+  "loopback_redirect_uris": ["http://localhost:51789"],
+  "publishes_provider": true
+}
+```
+
+```json
+{
+  "resource": "https://ai.tangkraft.test",
+  "authorization_servers": ["https://login.tangkraft.test/7c1e0000-0000-4000-8000-000000000001/v2.0"],
+  "client_id": "7c1e0000-0000-4000-8000-0000000000c1",
+  "scopes_supported": ["api://ai.tangkraft.test/ai/ai.develop", "offline_access"]
+}
+```
+
+A client that signs in through these documents follows [ASP] for the `resource` parameter, and the
+platform relies on its audience check (§5.6). On a brokered platform the device grant is published
+only in this protocol's discovery document, so a client that knows only [ASP] and cannot open a
+browser has no way to sign in there.
+
+**Profiles.** The platform publishes one profile for each project in the caller's `/me` (§8.2), at
+one stage the operator chooses among those with `developerKeys: true`, normally `dev`. The profile's
+`id` is the project's id. It MUST NOT change later, because clients and repositories store it. An
+operator that publishes a further stage gives those profiles the id `{project}.{stage}`, which cannot
+collide: a project id has no `.` (§5.4). A platform MUST NOT publish a stage profile whose id would
+be longer than 64 characters: [ASP] allows no more, and a client then rejects that profile.
+Reading the document MUST NOT create or change a registration.
+
+| [ASP] member | Value |
+| --- | --- |
+| `source.id` | A short name the operator chooses and keeps |
+| `source.display_name`, `source.origin` | `platform.name`, `platform.id` |
+| `subject.handle` | `username` from `/me` |
+| profile `id`, `display_name` | The project's `id` and `displayName` |
+| `provider.base_url`, `provider.wire_api` | `inference.openai.baseUrl`, `responses` |
+| `provider.auth.env_var` | A label the operator chooses, the same in every entry of the profile |
+| `provider.auth.header` | Absent if `authorization` is an accepted key header, otherwise one that is. Accepted means in `inference.openai.keyHeaders` if present, else in `credentials.keyHeaders` |
+| `model.allow` | The model roles (§10) the person can use here, as described below |
+| `model.default` | REQUIRED. `code` if it is in the list, otherwise `chat`, otherwise the operator's choice from the list |
+| `mcp_servers[]` | If `inference.mcp.credentials` contains `key`: `inference.mcp.serverName` and `.url`, with `auth.env_var` as above and `auth.header` by the same rule, judged by `credentials.keyHeaders` alone |
+| `credential` | A URL at the platform URL |
+| profile `expires_at` | SHOULD be present and minutes ahead, not hours. A client that still has a good key reads the profiles again only when this has passed, so without it a withdrawn project stays on the person's machine, with a key that no longer works, until they connect again or the key is due |
+| `default` | Present only when there is exactly one profile: a client does not guess a project (§8.6) |
+
+**Hosted tools.** Some coding agents ask the model endpoint to run a web search on every request. A
+platform that does not allow it answers `400 field_not_allowed` (§9.10), which refuses the whole
+request. [ASP] therefore has the client turn such tools off where it applies a `provider`; the
+platform publishes nothing for it. A client that writes the same configuration without [ASP] SHOULD
+do the same. A platform that does allow them MAY tell the person how to turn them on.
+
+**Which roles.** Only roles whose platform model speaks `openai.responses`. If the setup application
+(below) has a registration at the stage, the list holds the roles in its grant. If it has none, the
+list holds the roles that would be granted to this project at this stage under §8.7 and §10.2; the
+operator MAY narrow it. A role that would be denied is never listed, because one denied role can deny
+the whole registration.
+
+A profile whose list would be empty is not published. A platform MUST NOT publish a profile without
+`provider` to say that a model is unavailable, pending or suspended: [ASP] defines an absent
+`provider` as "use your own model account", and the project's work would leave the platform unseen.
+
+**The credential.** `POST` to the credential URL does what a developer client does in §8.6–§8.8, on
+the person's behalf:
+
+- **The setup application.** It uses one application id per project that the operator sets aside for
+  this, `agent-setup` in the example. If that application has no registration at the stage, the
+  platform makes one, as the calling person, for the listed roles and under the grant rules of §8.7.
+  It MUST NOT change a registration that exists, create a project, or approve anything, and it MUST
+  NOT keep a registration it made here whose grant is denied. An owner who wants another role
+  later changes the registration as any other (§8.7).
+- **Refusals come first.** It mints nothing for a registration that is pending, suspended or denied.
+- **The key.** It mints a developer key (§8.8.1) and answers its value as `value` and its expiry as
+  `expires_at`. Every rule for developer keys holds: holder, lifetime, hash, caps, kill switch. It
+  MUST NOT revoke or replace the person's other keys: another session may be using one.
+- **Only a usable key.** It answers `200` when the key works, because the [ASP] answer has no
+  `readyAt`. It MUST wait at least until the `readyAt` it would have sent; giving up earlier would
+  make every retry start over with a new key. If it then gives up, or the client has closed the
+  connection, it MUST revoke the key, since nobody will ever hold it.
+
+It refuses with a problem document (§5.5) whose `detail` a person can act on, because `detail` is all
+an [ASP] client shows:
+
+| Answer | When |
+| --- | --- |
+| `403 registration_pending` | With `approvalUrl`, and the link also in `detail` |
+| `403 registration_suspended` | |
+| `403 model_not_allowed` | The grant is denied, or no role can be granted |
+| `404 not_found` | The project is not in the caller's `/me`. An [ASP] client then reads the profiles again and drops this one. `not_a_member` is not used here: it would confirm that the project exists (§8.4) |
+| `429 too_many_credentials` | No `Retry-After`. `detail` MUST say when the person's next key expires or where to revoke one, because [ASP] has no call for it |
+| `502 upstream_unavailable` | As §8.8.1 |
+| `503 upstream_capacity_exhausted`, `503 credential_not_ready` | With `Retry-After`. `credential_not_ready` is also the answer when the key was revoked, or its registration removed, while the key was being made, since a new request can succeed. If the person has lost the project or the registration is suspended, the row above that says so applies |
+
+**The `ai_platform` member.** A platform SHOULD add this object to each profile, so that a client
+that knows both protocols can tell which registration the profile stands for:
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `platform` | URI | `platform.id` |
+| `project`, `app`, `stage` | string | The registration the credential belongs to. It may not exist until the first credential call; a `404` on L2 then means "not yet registered" |
+
+**A client that knows both protocols** fetches this protocol's discovery document from the origin of
+`profiles`, under the rules of §6.4, before it signs in. If the platform answers that there is
+none (`404`, or something that is not this protocol's document), it treats the platform as a plain
+[ASP] platform and ignores `ai_platform`. If the answer names an `ai-platform/` version but is not
+valid, or the platform cannot answer (`429`, `5xx`, no connection), the client MUST NOT sign in:
+otherwise a broken document would switch these checks off. If there is a valid one, the client:
+
+- MUST refuse the platform when the metadata's issuer, client id or resource differ from discovery,
+  or when `scopes_supported` lists the deploy or admin scope;
+- MUST request only `auth.scopes.develop` and, if it wants a refresh token, `offline_access`;
+- MUST refuse a profile whose `provider.base_url` or `mcp_servers[].url` is not
+  `inference.openai.baseUrl` or `inference.mcp.url`;
+- MUST ignore an `ai_platform` whose `platform` is not that origin.
+
+A profile for the project `kundeservice`, read at 09:00 UTC:
+
+```json
+{
+  "id": "kundeservice",
+  "display_name": "Kundeservice",
+  "provider": {
+    "base_url": "https://ai.tangkraft.test/openai/v1",
+    "wire_api": "responses",
+    "auth": { "env_var": "TANGKRAFT_AI_KEY" }
+  },
+  "model": { "default": "chat", "allow": ["chat", "chat-small"] },
+  "mcp_servers": [
+    {
+      "name": "platform",
+      "url": "https://ai.tangkraft.test/mcp",
+      "auth": { "env_var": "TANGKRAFT_AI_KEY" }
+    }
+  ],
+  "credential": "https://ai.tangkraft.test/agent-setup/v1/kundeservice/credential",
+  "expires_at": "2026-12-21T09:05:00Z",
+  "ai_platform": {
+    "platform": "https://ai.tangkraft.test",
+    "project": "kundeservice",
+    "app": "agent-setup",
+    "stage": "dev"
+  }
+}
+```
+
+Where a platform does not advertise `agentSetup`, a client that knows both protocols can still build
+the same configuration itself from `/me`, the catalogue and §8.6–§8.8.
+
 ---
 
 ## 9. Data Plane (L3)
@@ -3195,6 +3418,7 @@ platforms at `inference` and `platform-lite` too.
 | Removing a registration | `controlPlane.registrationDelete: true` (RECOMMENDED) | §8.21 |
 | Data-handling claims | `zeroRetention`, `noTraining` in the catalogue | §12.5 |
 | Translated protocols | `translated` in the catalogue | §8.3, §10.3 |
+| Agent setup (added after Draft 3) | `agentSetup` | §8.22 |
 
 ### 16.3 Client classes
 
@@ -3269,6 +3493,27 @@ sign-in.
 token can register at `dev` and mint developer keys for the person's own projects; it cannot
 approve, suspend, rebind deployers or reach `test`/`prod`. Admin tokens use step-up and are not
 persisted.
+
+**Agent setup (added after Draft 3).** Offering §8.22 lets a client that does not know this protocol
+hold a `develop` token. Such a client can do everything in the `develop` row of §7.5, not only read
+profiles (Appendix A, issue 44). The credential URL creates nothing the person could not create
+directly. As with discovery, a hostile host can name a genuine issuer, client id and scope and so
+obtain a token from a person who signs in. The scope rule in §8.22 does not stop it, since it binds
+only an honest platform, and neither does the audience check, since the token is genuine. In the code
+grant, what stops it is the person, who is shown the origin first ([ASP], §6.4), and an issuer that
+both honours the `resource` parameter (issue 45) and sends `iss` [RFC9207]. Either one alone is not
+enough: without `resource` the host names the genuine issuer directly, and without `iss` it forwards
+the browser there from a sign-in address of its own.
+
+None of that protects the device grant. The client id is public, so the host can start a device
+sign-in itself at the genuine issuer, with the genuine `resource`, and let its own sign-in address
+send the browser to the genuine verification page with the code filled in. No authorization response
+reaches the client, so there is no `iss` to check. If the person approves, the host collects the
+token. What is left is the verification page, which names the client and the scopes and tells the
+person to stop (§8.22); a client that has said no such page should appear (§7.1); and an issuer that
+refuses this client the deploy and admin scopes in both grants, or a separate client for
+administration, which limits what a stolen token can do. A person who approves anyway gives the host
+a `develop` token.
 
 **Deployer bindings.** Trusting an issuer grants nothing; only an exact `(issuer, subject)` binding
 does. Wildcards on approval stages are refused because CI subjects for pull requests can run
@@ -3508,6 +3753,9 @@ namespace URI `https://aip.example/ns/` is a placeholder for a URI to be assigne
 
 `type` URI: `https://aip.example/ns/problem/{code}`.
 
+The agent-setup URLs (§8.22, added after Draft 3) use the L2 codes, and also `model_not_allowed` and
+`credential_not_ready`.
+
 | Code | Status | Surface | Meaning |
 | --- | --- | --- | --- |
 | `invalid_credential` | 401 | L3, L2 | §9.8, §5.6; on `/mcp` §9.9.1 |
@@ -3719,12 +3967,14 @@ provider options) are of class routing and fall under §9.4 whatever their names
 - **[RFC8628]** Denniss, W., Bradley, J., Jones, M. and H. Tschofenig, "OAuth 2.0 Device Authorization Grant", RFC 8628, August 2019.
 - **[RFC8693]** Jones, M., Nadalin, A., Campbell, B., Ed., Bradley, J. and C. Mortimore, "OAuth 2.0 Token Exchange", RFC 8693, January 2020.
 - **[RFC8707]** Campbell, B., Bradley, J. and H. Tschofenig, "Resource Indicators for OAuth 2.0", RFC 8707, February 2020.
+- **[RFC9207]** Meyer zu Selhausen, K. and D. Fett, "OAuth 2.0 Authorization Server Issuer Identification", RFC 9207, March 2022. Normative only for the code grant in §7.1 and §8.22 (added after Draft 3).
 - **[RFC9457]** Nottingham, M., Wilde, E. and S. Dalal, "Problem Details for HTTP APIs", RFC 9457, July 2023.
 - **[RFC3339]** Klyne, G. and C. Newman, "Date and Time on the Internet: Timestamps", RFC 3339, July 2002.
 - **[OpenAI.API]** OpenAI, "API Reference" (Chat Completions, Responses, Embeddings, Models, error objects), https://platform.openai.com/docs/api-reference.
 - **[Anthropic.Messages]** Anthropic, "Messages API", "Count tokens", "Models" and "Errors", https://docs.anthropic.com/en/api/messages.
 - **[MCP]** "Model Context Protocol" specification, revisions 2025-03-26, 2025-06-18 and 2025-11-25, https://modelcontextprotocol.io/specification.
 - **[JSON-RPC]** JSON-RPC Working Group, "JSON-RPC 2.0 Specification", https://www.jsonrpc.org/specification.
+- **[ASP]** "Agent Setup Protocol", version 1 draft as of 21 December 2026, identified by `https://agentsetupprotocol.com/rel/agent-setup/v1`, https://agentsetupprotocol.com. Normative only for the optional §8.22 (added after Draft 3).
 - **[RFC8785]** Rundgren, A., Jordan, B. and S. Erdtman, "JSON Canonicalization Scheme (JCS)", RFC 8785, June 2020.
 
 ### 20.2 Informative references
@@ -3913,6 +4163,24 @@ their current recommendation.
     `401`, `402`, `429`, a budget refusal, a model it does not serve, a mismatched served model
     and a key that is not ready, on demand. No such fixture exists yet, so those rows are specified
     but cannot yet be judged by any suite. It is a prerequisite of the suite (§16.4).
+43. **Keys of a removed project member** (added after Draft 3). §8.10 says that removing a group
+    membership at the identity provider is not revocation, and no section says what happens to a
+    person's developer keys when they are removed from the *project* on the platform itself. The
+    keys then work until they expire, up to twelve hours in the examples. Agent setup (§8.22) makes
+    it matter more, because more people hold such keys. *Recommended:* removal from the project
+    revokes the person's developer keys in it within the bound of §8.10.
+44. **A narrower scope for agent setup** (added after Draft 3). An [ASP] client needs to read profiles
+    and fetch one kind of credential, and `develop` allows more (§7.5). A fourth scope value would
+    contain a careless client better, but every operator would have to register it and every person
+    consent to it. *Recommended:* `develop` until a platform reports a need.
+45. **Issuers that refuse `resource`** (added after Draft 3). §6.4 rule 5 requires the `resource`
+    parameter on every token request. One large identity provider documents an error for a request
+    that carries it, and documents a newer authorization-server profile that expects it to equal the
+    identifier URI registered for the API. In the examples here the resource is the platform's
+    `https` origin while the audience and scopes use an `api://` URI, which such a profile may not
+    accept. A broker (§7.2) can translate; a client that talks to the issuer directly, as in §8.22,
+    cannot. Should the rule yield where the issuer refuses the parameter, or should the platform's
+    registered identifier URI equal its platform id? This should be tested against live issuers.
 
 ## Appendix B. Diagrams (informative)
 

@@ -1,5 +1,38 @@
 # Changelog
 
+## Added after Draft 3 (not yet in a numbered draft)
+
+One optional feature. It adds no requirement for a platform or client that does not use it, changes
+no existing member, and renumbers nothing. The contract stays `ai-platform/1`.
+
+- §8.22 Agent setup: a platform MAY also serve the Agent Setup Protocol, so that a client of that
+  protocol can configure a person's coding agent for a project. Neither protocol requires the other.
+  Advertised by the new optional discovery member `agentSetup` (§6.2, §6.3), bound by the
+  same-origin rule (§5.2, §6.4 rule 3), listed in §16.2, discussed in §17.
+- §7.1, §6.4 rule 4: where `agentSetup` is advertised, a client that can open a browser MAY use the
+  code grant with PKCE, always with the issuer's own endpoints. The device grant is still required of
+  every platform at level `platform`. The client refuses an authorization response whose `iss`
+  (RFC 9207) names another issuer, and the issuer SHOULD send it (§8.22). Without it a hostile host
+  can forward the browser to the genuine sign-in page and receive the code (§17). A missing `iss` is
+  accepted unless the issuer's metadata says that it sends one.
+- §8.22, §17, the device grant: `iss` and `resource` do not protect it, because a hostile host can
+  start a device sign-in of its own with the public client id. On a platform that advertises
+  `agentSetup`, the verification page names the client and the scopes and tells the person to stop if
+  they did not start a device sign-in. The operator SHOULD refuse that client the deploy and admin
+  scopes in this grant too, or keep administration on a separate client. A client using the code
+  grant SHOULD say that no page about a device code should appear (§7.1).
+- §8.22: a key that is revoked, or whose registration is removed, while it is being made is answered
+  `503 credential_not_ready` with `Retry-After`. A stage profile whose id would exceed 64 characters
+  is not published. The example profile has an `expires_at`.
+- §8.22, hosted tools: a client turns off the tools a coding agent asks the model service to run,
+  because a platform that refuses them (§9.10) refuses the whole request.
+- §8.22, `expires_at` of a profile: SHOULD be a few minutes ahead, so that a client notices a
+  withdrawn project while it still has a stored key.
+- §19.3: a sentence on which codes the agent-setup URLs use.
+- §20.1: [ASP] and [RFC9207] are normative references for this feature only.
+- Appendix A: issues 43 (keys of a removed project member), 44 (a narrower scope) and 45 (issuers
+  that refuse `resource`). No conformance rows (Appendix C) exist for §8.22 yet.
+
 ## Draft 3 — 2026-12-14
 
 Learned from building platforms against Draft 2 in front of four real model services, an
