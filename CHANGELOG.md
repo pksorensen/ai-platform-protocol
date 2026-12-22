@@ -2,8 +2,21 @@
 
 ## Added after Draft 3 (not yet in a numbered draft)
 
-One optional feature. It adds no requirement for a platform or client that does not use it, changes
-no existing member, and renumbers nothing. The contract stays `ai-platform/1`.
+Two optional features. They add no requirement for a platform or client that does not use them, change
+no existing member, and renumber nothing. The contract stays `ai-platform/1`.
+
+**Protocol definitions and realtime transcription** (proposed in GitHub issue #1)
+
+- §9.12: how a further provider protocol is described so that a platform can relay it within a grant:
+  paths, where the model is named, what a caller may send, what is counted, how it is refused. There
+  is no neutral API per task, and price stays outside the protocol.
+- §9.12.1: the first definition, `openai.realtime.transcription`, at `GET {platform}/openai/v1/realtime`.
+- §8.7, §9.7: limits `audioSecondsPerMonth` and `concurrentSessions`. §14.2: optional row member
+  `units`. §19.3: `session_expired`. §19.5, §19.6: the identifier and the kind `transcription`.
+- Appendix A: issues 46 (providers without a surface here) and 47 (sessions that mix prices). No
+  conformance rows (Appendix C) exist for §9.12 yet, and it has not been implemented in full.
+
+**Agent setup**
 
 - §8.22 Agent setup: a platform MAY also serve the Agent Setup Protocol, so that a client of that
   protocol can configure a person's coding agent for a project. Neither protocol requires the other.

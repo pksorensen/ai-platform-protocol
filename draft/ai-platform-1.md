@@ -61,10 +61,12 @@ identifier stays `ai-platform/1`, because the protocol is still a draft and may 
 is final. Section numbers of Draft 2 are unchanged; new sections are added without renumbering
 any existing one.
 
-**Added after Draft 3.** This text carries one optional feature that is not part of the published
-Draft 3: agent setup (§8.22), with the discovery member `agentSetup`, and issues 43–45 in
-Appendix A. It is marked *added after Draft 3* where it appears, and it adds no requirement for a
-platform or a client that does not use it.
+**Added after Draft 3.** This text carries two optional features that are not part of the published
+Draft 3. Agent setup (§8.22) has the discovery member `agentSetup` and issues 43–45 in Appendix A.
+Protocol definitions, with realtime transcription as the first (§9.12), have the protocol
+identifier `openai.realtime.transcription`, two limit names, the usage member `units` and issues
+46–47. Both are marked *added after Draft 3* where they appear, and they add no requirement for a
+platform or a client that does not use them.
 
 The registries in §19 are *proposed*. No identifier in this document has been registered with IANA,
 and the namespace URI `https://aip.example/ns/` is a placeholder.
@@ -82,8 +84,8 @@ All organisations, people, hosts and identifiers in the examples are fictional:
 | Application developer | Mikkel Lund, `mikkel.lund@tangkraft.test` |
 | Projects | `kundeservice` (tier `standard`), `udvikling` (tier `experiment`) |
 | Applications | `support-assistant`, `ticket-worker`, `coding-agent`, `agent-setup` (§8.22, added after Draft 3) |
-| Model roles | `chat`, `chat-small`, `code`, `embed` |
-| Platform models | `chat-eu`, `chat-small-eu`, `code-eu`, `embed-eu`, `chat-global` |
+| Model roles | `chat`, `chat-small`, `code`, `embed`, `dictation` (§9.12, added after Draft 3) |
+| Platform models | `chat-eu`, `chat-small-eu`, `code-eu`, `embed-eu`, `chat-global`, `transcribe-eu` (§9.12, added after Draft 3) |
 | CI subjects | `repo:tangkraft/kundeservice:ref:refs/heads/main`, `…:pull_request`, `…:environment:prod` |
 | Service coordinator (a person who uses tools) | Sara Holt, `sara.holt@tangkraft.test` |
 | Connectors (tool sources) | `field-service` at `https://tools.tangkraft.test/field-service/mcp`, `manuals` at `https://tools.tangkraft.test/manuals/mcp` |
@@ -170,7 +172,8 @@ The protocol does not define:
 - the platform's administrative user interface;
 - the format of recorded scenario files (§13);
 - how a client stores its tokens, beyond the requirements in §18;
-- billing. Usage is reported in tokens; cost is the platform's business;
+- billing. Usage is reported in tokens, or in another unit that a protocol definition names (§9.12,
+  added after Draft 3); cost is the platform's business;
 - how a connector reaches its upstream tool server: source definitions beyond their `type`, upstream
   credentials, headers and secrets, and how often tools are re-read. A connector's `source` (§8.16)
   is opaque to clients.
@@ -1280,7 +1283,7 @@ response is the resulting grant.
 | `roles[].boundary` | array | no | Per-model-role tightening of `dataBoundary` |
 | `dataBoundary` | array | no | Hard requirement: only models whose geography is within it may be granted |
 | `minimumAttestation` | string | no | Attestation floor for this app (§12.2); can only raise the project's floor |
-| `requestedLimits` | object | no | Self-limits `tokensPerMinute`, `tokensPerMonth`, `requestsPerMinute`. Enforced as the minimum of request and policy; never raises policy |
+| `requestedLimits` | object | no | Self-limits `tokensPerMinute`, `tokensPerMonth`, `requestsPerMinute`, and the limits a protocol definition names (§9.12, added after Draft 3). Enforced as the minimum of request and policy; never raises policy |
 | `recording` | boolean | no | `true` only for a recording client (§13). Default `false` |
 | `context` | object | no | String key/value pairs bound to every credential of this registration and sent to platform components and replay platforms as §9.5 describes. It reaches another upstream only where the operator has configured that upstream to receive caller context |
 | `source` | object | no | Provenance |
@@ -2382,7 +2385,9 @@ value. A request whose values are all allowed MUST reach every platform componen
 speaks the Messages API with the header unchanged [D9.1-3]; a platform never edits the list.
 
 A platform MUST NOT relay a request on a path below `{platform}/openai` or `{platform}/anthropic`
-that this section does not list. It answers `404` in the surface's native error shape [D9.1-6].
+that this section does not list. It answers `404` in the surface's native error shape [D9.1-6]. The
+one exception (added after Draft 3) is a path that the definition of a protocol in
+`models.protocols` adds (§9.12).
 Unlisted paths of the upstream APIs (stored responses, files, batches, vector stores) read and write
 state that every registration sharing the upstream credential would share.
 
@@ -2611,7 +2616,7 @@ status `429` with `Retry-After` (seconds) in the surface's native error shape, w
 `token_limit_exceeded`, whichever component detected it [D9.7-1, D9.7-2, D9.7-4]. It is the code for
 every limit of the registration, including `requestsPerMinute`. The platform SHOULD also send
 `{prefix}limit` naming the limit that was hit [D9.7-3]: `tokensPerMinute`, `tokensPerMonth` or
-`requestsPerMinute`. Every limit name §8.7 accepts in `requestedLimits` has a `{prefix}limit` value.
+`requestsPerMinute`, or a limit a protocol definition names (§9.12). Every limit name §8.7 accepts in `requestedLimits` has a `{prefix}limit` value.
 For a monthly quota, `Retry-After` is the number of seconds until the period resets. A refusal by a
 mirror (an upstream credential held for this registration alone and configured with one of its
 limits, such as a per-credential spend cap) means that limit is reached by the upstream's count: it
@@ -2942,6 +2947,152 @@ examples, because upstreams signal the same meaning with different statuses:
 | not at all, or a `5xx` | `502 upstream_unavailable`, or the upstream's `5xx` in the native shape with identifiers removed |
 | another `4xx` about the request body | relayed in the native shape (§9.8) [D9.8-7] |
 
+### 9.12 Protocol definitions (OPTIONAL)
+
+*Added after Draft 3.*
+
+**Why.** Providers offer more than text: speech, images, documents. Their APIs differ, and their own
+SDKs expect them unchanged. This protocol therefore does not define a neutral API for each task. The
+platform relays the provider's own protocol, as it does for chat, and this section says what must be
+written down before it can do so within a grant.
+
+A **protocol definition** is the published description of one protocol identifier (§19.5). It
+belongs to a protocol, not to a provider: two providers that speak the same protocol share one
+definition. It states:
+
+1. the identifier, the exact paths and the transport;
+2. every place where a request or message can name a model;
+3. what a caller may send, and what happens to anything else;
+4. what is counted, how, and which limits can be set on it;
+5. how a request is refused and how an open session is ended;
+6. what state the upstream stores, if any;
+7. what a platform component must be able to read to enforce all this.
+
+Which upstream serves the protocol, the credential, and the price agreed with the provider are the
+operator's own records. They are not part of a definition and MUST NOT appear in discovery, a grant
+or an error.
+
+**Rules for every definition.** They apply to protocols added under this section. The identifiers of
+Draft 3 (`openai.chat`, `openai.responses`, `openai.embeddings`, `anthropic.messages`) are defined by
+§9.1–§9.11 and get no new requirement here.
+
+- A platform MUST NOT list a protocol identifier unless a platform component enforces the whole
+  definition. A component that sees only the opening request of a WebSocket cannot enforce rules
+  about the messages after it.
+- Every place that can name a model is resolved as in §9.4 and MUST be checked. The platform MAY
+  replace or remove a checked name to suit the upstream.
+- What a definition does not list, the platform refuses with the code `field_not_allowed`, which has
+  status `400` in an HTTP answer and no status inside an open session: paths aside (§9.1), this covers query parameters, message types and members. A request header it does not list
+  MUST NOT reach the upstream.
+- A JSON message in which any object names a member more than once MUST be refused with
+  `invalid_request`, because parsers differ in which one they keep.
+- §9.5, §9.10 and §9.11 apply to the protocol. Where one of their rules is about the body of a
+  request, it is about each message of a session as well.
+- A model reaches a client the ordinary way: the catalogue lists the protocol for the model (§8.3),
+  and the application asks for it with `roles[].protocols` (§10.3).
+- An incompatible change to a definition takes a new identifier.
+
+A service whose calls do not each resolve to one granted platform model, such as a search index or a
+business system, is not a protocol in this sense. It can be offered as a connector (§8.16).
+
+#### 9.12.1 `openai.realtime.transcription`
+
+Live transcription over the realtime protocol of the OpenAI API [OpenAI.API]. The definition is
+experimental. It does not cover voice conversation, which uses the same path.
+
+**Path.** `GET {platform}/openai/v1/realtime` with a WebSocket upgrade. Messages are JSON objects in
+text frames. The credential is sent as in §9.2, on the opening request. The response headers of §9.6
+are sent on the answer to the opening request. No request header beside those of §9.1, §9.2 and the
+WebSocket handshake is part of this definition.
+
+**Query.** Only `model` and `intent`. `intent`, when present, is `transcription`. `model` is optional
+and is checked when present; a platform MUST accept a request that carries it, because some SDKs
+cannot open a session without it. Other parameters are refused. One of them, `call_id`, would join a
+call that another registration opened on the same upstream credential.
+
+**Messages from the caller.** The members in the table are the only ones allowed.
+
+| `type` | Members beside `type` and `event_id` |
+| --- | --- |
+| `session.update` | `session.type` (MUST be `transcription`), `session.include`, and below `session.audio.input`: `format` (`type`, `rate`), `transcription` (`model`, `language`, `prompt`), `noise_reduction`, `turn_detection` |
+| `input_audio_buffer.append` | `audio` |
+| `input_audio_buffer.commit`, `input_audio_buffer.clear` | none |
+
+- `session.audio.input.transcription.model` names the model. The caller MUST send it before any
+  audio, also when the URL named one.
+- `prompt` here is text that helps the model with names and terms. It is not a reference to a stored
+  prompt (§19.17).
+- A message that is not allowed is answered with an `error` event and is not relayed, and the session
+  stays open. The code is `model_not_allowed` for a model that is not granted, `field_not_allowed`
+  for a message type, member or `session.type` that is not listed, and `invalid_request` for a value
+  the platform cannot accept, such as an unknown audio format. A grant for transcription therefore
+  never opens a voice conversation.
+- A message that is not a JSON object, that names a member twice, or that sends audio before a model
+  is named ends the session with `invalid_request`.
+
+```json
+{ "type": "session.update",
+  "session": { "type": "transcription",
+    "audio": { "input": {
+      "format": { "type": "audio/pcm", "rate": 24000 },
+      "transcription": { "model": "dictation", "language": "da" } } } } }
+```
+
+**Messages from the upstream** are relayed. In `session.created` and `session.updated` the platform
+SHOULD replace the upstream's model name with the name the caller sent. Text arrives in `delta`
+events that are not taken back, and the `completed` event holds the final text. Some upstreams also
+send provisional text that later events replace. A client MUST ignore event types it does not know.
+
+**What is counted.** The unit is `audioSeconds`: the decoded bytes of every relayed
+`input_audio_buffer.append`, divided by the byte rate of the audio format. Audio that is later
+cleared counts too.
+
+- The platform MUST refuse a format whose byte rate it does not know.
+- Until the upstream confirms a changed format in `session.updated`, the lower of the two byte rates
+  is used. The platform MUST refuse a second change while the first is unconfirmed.
+- Sessions are added up as measured. A platform MUST NOT round each session up to a whole second; if
+  a provider bills that way, it belongs in the operator's price.
+- When the upstream reports its own usage, the platform SHOULD keep that number beside its own.
+  Limits use the platform's count.
+
+**Limits**
+
+| Name | Meaning |
+| --- | --- |
+| `audioSecondsPerMonth` | `audioSeconds` per calendar month, for all sessions of the registration together |
+| `concurrentSessions` | Sessions open at the same time |
+
+Opening a session counts as one request for `requestsPerMinute`. For the bound in §9.7, the platform
+reserves audio before it relays it, in slices of at most 30 seconds, from one count that all open
+sessions of the registration share. A platform that cannot do so leaves `audioSecondsPerMonth` out
+of the grant with `limits.unsupported`.
+
+**Refusing and ending.** Before the upgrade, a refusal is an HTTP answer as in §9.8. The platform
+SHOULD open the upstream session first, so that the upstream's refusal can also be answered that way
+(§9.11). After the upgrade there is no status code. To end a session, the platform sends an `error`
+event and closes with WebSocket close code 1008 and the protocol code as the reason. A client that is busy sending may
+see only the close, so it reads both.
+
+```json
+{ "type": "error",
+  "error": { "type": "rate_limit_error", "code": "token_limit_exceeded",
+             "message": "audioSecondsPerMonth is reached for kundeservice/support-assistant (prod)." } }
+```
+
+| Code | When it ends a session |
+| --- | --- |
+| `token_limit_exceeded` | A limit is reached. The message names it |
+| `registration_suspended`, `invalid_credential` | The registration was suspended, or the key was revoked. The bounds of §8.10 apply to open sessions |
+| `invalid_request` | See above |
+| `session_expired` | The platform's longest session time is reached. The client opens a new session |
+
+A client MUST NOT reconnect by itself after `token_limit_exceeded`, `registration_suspended` or
+`invalid_credential`. A session cannot be resumed; audio sent in a new session counts again.
+
+**State at the upstream.** None that a later request can refer to.
+
+**What must be readable.** Every message in both directions.
+
 ---
 
 ## 10. Model Roles and Platform Models
@@ -3183,7 +3334,8 @@ tokens and are recorded as tool activity instead (§14.3).
 Every inference request MUST be attributed to `(project, app, stage, platformModel)`, and additionally to
 the **person** when the credential is a developer key. Runtime credentials (deployment keys,
 workload tokens, exchanged keys) never carry a person. Usage records hold tokens (input, output,
-cached input where the upstream reports it) and request counts. The served geography SHOULD be
+cached input where the upstream reports it) and request counts, and for a protocol whose definition
+names another unit (§9.12, added after Draft 3) the quantity in that unit. The served geography SHOULD be
 recorded.
 
 Cost and pricing are outside this protocol. *Informative:* upstreams report cost in different units
@@ -3237,6 +3389,16 @@ tokens cannot be mistaken for a cheap period.
   (a served-model mismatch, §9.4; an answer refused after the fact for any reason) MUST be counted in
   `requests`, with the tokens the upstream reported or, where it reported none, in
   `unmeteredRequests` [D14-2].
+
+**Other units** (added after Draft 3). A row MAY have the member `units`, an object from unit name to
+number, for protocols whose definition names a unit (§9.12). A session is one request. A row that has
+only such units sends `inputTokens` and `outputTokens` as 0. The two members above cover units as they
+cover tokens: a session whose quantity is unknown is in `unmeteredRequests`, never 0 without notice.
+
+```json
+{ "app": "support-assistant", "platformModel": "transcribe-eu",
+  "requests": 4, "inputTokens": 0, "outputTokens": 0, "units": { "audioSeconds": 47.6 } }
+```
 
 Visibility: a person sees their own developer usage and project-level aggregates of projects they
 belong to; per-person rows of others are visible only to admins (§18).
@@ -3419,6 +3581,7 @@ platforms at `inference` and `platform-lite` too.
 | Data-handling claims | `zeroRetention`, `noTraining` in the catalogue | §12.5 |
 | Translated protocols | `translated` in the catalogue | §8.3, §10.3 |
 | Agent setup (added after Draft 3) | `agentSetup` | §8.22 |
+| Realtime transcription (added after Draft 3) | `openai.realtime.transcription` in `models.protocols` | §9.12 |
 
 ### 16.3 Client classes
 
@@ -3493,6 +3656,11 @@ sign-in.
 token can register at `dev` and mint developer keys for the person's own projects; it cannot
 approve, suspend, rebind deployers or reach `test`/`prod`. Admin tokens use step-up and are not
 persisted.
+
+**Open sessions (added after Draft 3).** A check made when a session opens says nothing about the
+messages after it. A platform that offers a session protocol (§9.12) checks the model, the message
+types and the credential's state during the session as well. Otherwise a caller could change to a
+model that was never granted, or keep talking after its key was revoked.
 
 **Agent setup (added after Draft 3).** Offering §8.22 lets a client that does not know this protocol
 hold a `develop` token. Such a client can do everything in the `develop` row of §7.5, not only read
@@ -3786,6 +3954,7 @@ The agent-setup URLs (§8.22, added after Draft 3) use the L2 codes, and also `m
 | `holder_mismatch` | 422 | L2 | §8.8.1 |
 | `deployer_subject_not_exact` | 422 | L2 | §8.11 |
 | `token_limit_exceeded` | 429 | L3 | §9.7 |
+| `session_expired` | — | L3 (in an open session, §9.12; added after Draft 3) | The platform's longest session time is reached |
 | `managed_elsewhere` | 409 | L2 | The entry has another manager; problem member `managedBy` (§8.19) |
 | `already_member` | 409 | L2 | §8.18 |
 | `request_not_pending` | 409 | L2 | The access request or tool approval is no longer pending (§8.18, §8.20) |
@@ -3819,10 +3988,13 @@ The agent-setup URLs (§8.22, added after Draft 3) use the L2 codes, and also `m
 | `openai.responses` | OpenAI Responses |
 | `openai.embeddings` | OpenAI Embeddings |
 | `anthropic.messages` | Anthropic Messages |
+| `openai.realtime.transcription` | OpenAI Realtime, transcription sessions (§9.12.1, added after Draft 3) |
+
+Further values by registration, each with a protocol definition (§9.12).
 
 ### 19.6 Model kinds
 
-`chat`, `embedding`. Further values by registration.
+`chat`, `embedding`, `transcription` (§9.12, added after Draft 3). Further values by registration.
 
 ### 19.7 Grant reason codes
 
@@ -3945,7 +4117,7 @@ provider options) are of class routing and fall under §9.4 whatever their names
 | Header | Value | Reference |
 | --- | --- | --- |
 | `{prefix}project`, `{prefix}app`, `{prefix}stage` | The registration charged | §9.6 |
-| `{prefix}limit` | `tokensPerMinute`, `tokensPerMonth` or `requestsPerMinute` | §9.7 |
+| `{prefix}limit` | `tokensPerMinute`, `tokensPerMonth`, `requestsPerMinute`, or a limit a protocol definition names (§9.12) | §9.7 |
 | `{prefix}model` | The platform model the request resolved to | §9.4 |
 | `{prefix}token-count` | `estimate` | §9.1 |
 
@@ -4181,6 +4353,16 @@ their current recommendation.
     accept. A broker (§7.2) can translate; a client that talks to the issuer directly, as in §8.22,
     cannot. Should the rule yield where the issuer refuses the parameter, or should the platform's
     registered identifier URI equal its platform id? This should be tested against live issuers.
+46. **Protocols of providers without a surface here** (added after Draft 3). §9.12 can add paths below
+    `/openai` and `/anthropic`. A provider with an API of its own needs a base path and often its own
+    key header, and its SDK may use several protocols from one base URL. *Recommended:* one base per
+    provider surface, announced in discovery with its key headers, and in the same change every
+    protection that names `/openai` and `/anthropic` today (§9.4, §9.5, §9.10, §9.11, §14.1) is
+    extended to all surfaces. To be decided with the first such protocol.
+47. **Sessions that mix prices** (added after Draft 3). A voice conversation uses audio and text, in and
+    out, at very different prices, so one limit in tokens does not bound what it costs. Should limits
+    be set per kind of token, or should a grant be able to say that a private budget applies, without
+    its amount? To be decided with a definition for voice conversation.
 
 ## Appendix B. Diagrams (informative)
 
