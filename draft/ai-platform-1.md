@@ -66,7 +66,9 @@ Draft 3. Agent setup (§8.22) has the discovery member `agentSetup` and issues 4
 Protocol definitions, with realtime transcription as the first (§9.12), have the protocol
 identifier `openai.realtime.transcription`, two limit names, the usage member `units` and issues
 46–47. Both are marked *added after Draft 3* where they appear, and they add no requirement for a
-platform or a client that does not use them.
+platform or a client that does not use them. Issues 48–50 in Appendix A are open questions only:
+which agents a platform can run, a platform as another platform's upstream, and the identity of an
+unattended client.
 
 The registries in §19 are *proposed*. No identifier in this document has been registered with IANA,
 and the namespace URI `https://aip.example/ns/` is a placeholder.
@@ -4363,6 +4365,39 @@ their current recommendation.
     out, at very different prices, so one limit in tokens does not bound what it costs. Should limits
     be set per kind of token, or should a grant be able to say that a private budget applies, without
     its amount? To be decided with a definition for voice conversation.
+48. **Publishing runnable agents** (added after Draft 3). A platform may also be able to run agents,
+    but a client cannot ask which. The model catalogue (§8.3, §9.3) is not the place: it lists what
+    can be called, while an agent is a program with a version, a sign-in of its own and a place it
+    runs. A list would need, per agent: kind, version, ready or why not, usable models, options
+    (such as effort), where it runs and how isolated that is, and which protocol starts it. Parts
+    exist elsewhere. At least one open-source control plane for coding
+    agents gives its own clients each agent's state, sign-in, version and models. No format the editors have read covers the whole
+    list. Does it belong here, as an optional feature with its own discovery member, or in a separate
+    protocol? *Recommended:* first a small read-only list, shown only to callers who may start the
+    agents, with option names from existing work, and no new protocol for starting an agent or
+    holding a session.
+49. **A platform as another platform's upstream** (added after Draft 3). §2.3 defines an upstream as a
+    service that does not enforce this protocol, but a conforming platform can stand there too. Four
+    questions: (a) how is the first platform registered at the second, and can usage be split by
+    origin (§14)? (b) May the first platform trust the second's geography
+    header, and does its data-plane statement include the second's location (§9.6, §12.4)? (c) What
+    does it answer when the second refuses with `boundary_violation` or `token_limit_exceeded`, which
+    §9.11 does not clearly cover? (d) How are two platforms that point at each other detected?
+    *Recommended:* at least one registration and key per pair of platforms and stage; when several
+    registrations share that key, members that use stored state are refused (§9.10 rule 7). The
+    narrower boundary applies, and both locations are stated. A boundary refusal becomes
+    `502 model_unavailable`, a per-minute limit `429 upstream_rate_limited`, a spent month
+    `503 upstream_budget_exhausted` (§9.7). Operators avoid loops; a hop count can come later.
+50. **Identity of an unattended client** (added after Draft 3). A client that runs without a person,
+    and that nobody can reach from the internet, can call models with a stored key, or with a
+    workload token (§7.4, §8.12), which needs an issuer the platform trusts. A person's sign-in
+    (§7.1) is the wrong identity for a machine, and pipeline token exchange (§7.3, §8.11) gives the
+    right to deploy. OAuth Client ID Metadata Documents, an IETF draft, offer another way: the
+    client id is an `https` URL of a document with the client's public key, and the client signs with a private key it never shares. Only the document needs a public address. It proves who
+    calls and grants nothing, and whoever hosts the document can replace the key. Should a workload
+    binding accept such a client id? *Recommended:* a stored key or a workload token for now. If
+    added, the client still needs a binding to one registration, and a changed key needs a new
+    approval.
 
 ## Appendix B. Diagrams (informative)
 

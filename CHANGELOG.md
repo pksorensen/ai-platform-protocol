@@ -46,6 +46,12 @@ no existing member, and renumber nothing. The contract stays `ai-platform/1`.
 - Appendix A: issues 43 (keys of a removed project member), 44 (a narrower scope) and 45 (issuers
   that refuse `resource`). No conformance rows (Appendix C) exist for §8.22 yet.
 
+**Open issues only**
+
+- Appendix A: issues 48 (publishing which agents a platform can run), 49 (a platform as another
+  platform's upstream) and 50 (identity of an unattended client without a public address). They ask
+  questions and add no requirement, member or conformance row.
+
 ## Draft 3 — 2026-12-14
 
 Learned from building platforms against Draft 2 in front of four real model services, an
